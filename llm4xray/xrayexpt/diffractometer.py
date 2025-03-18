@@ -5,7 +5,7 @@ import torch.nn.functional as F
 
 from .visulize import visualize_detector_position, visualize_detector_q_vectors
 
-class Detector(torch.nn.Module):
+class Diffractometer(torch.nn.Module):
     def __init__(self, detector_params, wavelength=1.0):
         super().__init__()
         

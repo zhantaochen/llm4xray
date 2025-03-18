@@ -1,4 +1,4 @@
-"""This module implements an XRD pattern calculator."""
+"""This module implements an XRD pattern calculator. Originally implemented by Shyue Ping Ong as part of pymatgen."""
 
 from __future__ import annotations
 
