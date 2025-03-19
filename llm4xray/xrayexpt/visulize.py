@@ -5,7 +5,7 @@ import numpy as np
 def normalize(data):
     return (data - data.min()) / (data.max() - data.min())
 
-def visualize_detector_position(pos_3d, detector_center_pos, detector_orientation):
+def visualize_detector_position(pos_3d, detector_center_pos, detector_orientation, show=True):
     # Assuming qmap is the NxNx3 numpy array
     N = pos_3d.shape[0]
 
@@ -109,10 +109,10 @@ def visualize_detector_position(pos_3d, detector_center_pos, detector_orientatio
         )
     )
 
-    # Set the camera position to match the orientation in the image
+    # # Set the camera position to match the orientation in the image
     fig.update_layout(
         scene_camera=dict(
-            eye=dict(x=1.25, y=-1.25, z=1.25),  # Position of the camera
+            eye=dict(x=2, y=-2, z=2),  # Position of the camera
             up=dict(x=1, y=0, z=0),              # Up direction
             center=dict(x=0, y=0, z=0)           # Center point the camera looks at
         ),
@@ -123,13 +123,13 @@ def visualize_detector_position(pos_3d, detector_center_pos, detector_orientatio
         ),
         scene_aspectmode='data'
     )
-    # # Set the aspect ratio to be equal
-    # fig.update_layout(
-    #     scene_aspectmode='data'
-    # )
-    fig.show()
 
-def visualize_detector_q_vectors(q_vectors):
+
+    if show:
+        fig.show()
+    return fig
+
+def visualize_detector_q_vectors_mpl(q_vectors):
 
     fig, axes = plt.subplots(1,3, figsize=(9,3))
 
@@ -165,3 +165,153 @@ def visualize_detector_q_vectors(q_vectors):
     ax.set_xlabel(r'$z$', fontsize=14)
 
     fig.tight_layout()
+
+    return fig
+
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+import numpy as np
+
+def visualize_detector_q_vectors(q_vectors, show=True):
+    # Create a figure with 3 subplots in a row
+    fig = make_subplots(rows=1, cols=3, 
+                        subplot_titles=[r'qx', r'qy', r'qz'],
+                        horizontal_spacing=0.05)
+    
+    # Define a common colorscale
+    colorscale = 'Viridis'
+    
+    # Generate x, y coordinates for the plots
+    y, x = np.mgrid[0:q_vectors.shape[0], 0:q_vectors.shape[1]]
+    
+    # Component labels
+    components = ['x', 'y', 'z']
+    
+    for i in range(3):
+        q_data = q_vectors[..., i]
+        
+        # Create the filled contour plot
+        fig.add_trace(go.Contour(
+            z=q_data,
+            x=x[0,:],  # Use the generated coordinates
+            y=y[:,0],
+            colorscale=colorscale,
+            contours=dict(
+                start=np.min(q_data),
+                end=np.max(q_data),
+                size=(np.max(q_data) - np.min(q_data)) / 20,  # 20 levels
+                showlabels=True,
+                labelfont=dict(size=12, color='black')
+            ),
+            # showscale=i == 2  # Only show color scale for the last plot
+            showscale=False  # Don't show the color scale
+        ), row=1, col=i+1)
+        
+        # Add the contour lines
+        fig.add_trace(go.Contour(
+            z=q_data,
+            x=x[0,:],
+            y=y[:,0],
+            contours=dict(
+                start=np.min(q_data),
+                end=np.max(q_data),
+                size=(np.max(q_data) - np.min(q_data)) / 20,
+                showlabels=False,
+                coloring='none'  # No fill, lines only
+            ),
+            line=dict(color='black', width=1.5),
+            showscale=False
+        ), row=1, col=i+1)
+    
+    # Update layout
+    fig.update_layout(
+        height=400,
+        width=900,
+        title_text="Q-Vectors Analysis",
+        # margin=dict(l=50, r=50, t=80, b=50),
+        plot_bgcolor='white',  # White background
+    )
+    
+    # Update x and y axis labels for all subplots
+    for i in range(1, 4):
+        fig.update_xaxes(title_text='z', row=1, col=i)
+        fig.update_yaxes(title_text='x', row=1, col=i)
+        
+    # Make sure aspect ratio is equal (similar to ax.set_aspect('equal'))
+    fig.update_yaxes(
+        scaleanchor="x",
+        scaleratio=1,
+    )
+
+    fig.update_traces(showlegend=False)
+
+    if show:
+        fig.show()
+
+    return fig
+
+
+def visualize_detector_q_vectors_by_axis(q_data, show=True):
+    fig = go.Figure()
+    
+    # Define a common colorscale
+    colorscale = 'Viridis'
+    
+    # Generate x, y coordinates for the plots
+    y, x = np.mgrid[0:q_data.shape[0], 0:q_data.shape[1]]
+    
+    # Create the filled contour plot
+    fig.add_trace(go.Contour(
+        z=q_data,
+        x=x[0,:],  # Use the generated coordinates
+        y=y[:,0],
+        colorscale=colorscale,
+        contours=dict(
+            start=np.min(q_data),
+            end=np.max(q_data),
+            size=(np.max(q_data) - np.min(q_data)) / 20,  # 20 levels
+            showlabels=True,
+            labelfont=dict(size=12, color='black')
+        ),
+        # showscale=i == 2  # Only show color scale for the last plot
+        showscale=False  # Don't show the color scale
+    ))
+    
+    # Add the contour lines
+    fig.add_trace(go.Contour(
+        z=q_data,
+        x=x[0,:],
+        y=y[:,0],
+        contours=dict(
+            start=np.min(q_data),
+            end=np.max(q_data),
+            size=(np.max(q_data) - np.min(q_data)) / 20,
+            showlabels=False,
+            coloring='none'  # No fill, lines only
+        ),
+        line=dict(color='black', width=1.5),
+        showscale=False
+    ))
+    
+    # Update layout
+    fig.update_layout(
+        height=500,
+        width=500,
+        autosize=False
+        # margin=dict(l=50, r=50, t=80, b=50),
+        # plot_bgcolor='white',  # White background
+    )
+    
+        
+    # Make sure aspect ratio is equal (similar to ax.set_aspect('equal'))
+    # fig.update_yaxes(
+    #     scaleanchor="x",
+    #     scaleratio=1,
+    # )
+
+    fig.update_traces(showlegend=False)
+
+    if show:
+        fig.show()
+
+    return fig

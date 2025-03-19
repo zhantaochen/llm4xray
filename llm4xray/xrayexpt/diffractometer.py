@@ -3,7 +3,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from .visulize import visualize_detector_position, visualize_detector_q_vectors
+from .visulize import visualize_detector_position, visualize_detector_q_vectors, \
+    visualize_detector_q_vectors_by_axis, visualize_detector_q_vectors_mpl
 from dataclasses import dataclass
 
 
@@ -224,10 +225,23 @@ class Diffractometer(torch.nn.Module):
 
         self.cur_q_vectors_sample = self.diff_status.get_q_vectors_sample(self.cur_q_vectors)
 
-    def visualize_detector_position(self,):
-        visualize_detector_position(self.cur_r_3d.detach().cpu().numpy(), 
+    def visualize_detector_position(self, show=True):
+        return visualize_detector_position(self.cur_r_3d.detach().cpu().numpy(), 
                            self.cur_detector_position.detach().cpu().numpy(), 
-                           self.diff_status.R_detector.detach().cpu().numpy())
-        
+                           self.diff_status.R_detector.detach().cpu().numpy(),
+                           show=show)
+    
     def visualize_detector_q_vectors(self,):
-        visualize_detector_q_vectors(self.cur_q_vectors_sample.detach().cpu().numpy())
+        return visualize_detector_q_vectors_mpl(self.cur_q_vectors_sample.detach().cpu().numpy())
+    
+    # def visualize_detector_q_vectors_by_axis(self, axis='x', show=True):
+    #     if axis == 'x':
+    #         axis_idx = 0
+    #     elif axis == 'y':
+    #         axis_idx = 1
+    #     elif axis == 'z':
+    #         axis_idx = 2
+    #     return visualize_detector_q_vectors_by_axis(self.cur_q_vectors_sample.detach().cpu().numpy()[...,axis_idx], show=show)
+
+    # def visualize_detector_q_vectors(self, show=True):
+    #     return visualize_detector_q_vectors(self.cur_q_vectors_sample.detach().cpu().numpy(), show=show)

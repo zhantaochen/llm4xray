@@ -1,0 +1,310 @@
+import panel as pn
+import param
+import numpy as np
+import plotly.graph_objects as go
+import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
+from dataclasses import dataclass
+
+# At the top of gui.py
+import sys
+from pathlib import Path
+
+# Get the path to the directory containing llm4xray
+root_dir = Path(__file__).parent.parent.parent
+sys.path.append(str(root_dir))
+
+from llm4xray.xrayexpt.experiment import XrayExperiment
+# from .experiment import XrayExperiment
+
+# Enable Panel extensions
+pn.extension('plotly')
+
+# Panel-based GUI controller class
+class DiffractometerGUI(param.Parameterized):
+    # Parameters that will appear in the controls table
+    distance = param.Number(400.0, bounds=(100, 500), step=10.0, doc="Detector distance (mm)")
+    delta = param.Number(0.0, bounds=(-180, 180), step=0.1, doc="Delta angle (degrees)")
+    nu = param.Number(0.0, bounds=(-180, 180), step=0.1, doc="Nu angle (degrees)")
+    phi = param.Number(0.0, bounds=(-180, 180), step=0.1, doc="Phi angle (degrees)")
+    chi = param.Number(0.0, bounds=(-180, 180), step=0.1, doc="Chi angle (degrees)")
+    eta = param.Number(0.0, bounds=(-180, 180), step=0.1, doc="Eta angle (degrees)")
+    mu = param.Number(0.0, bounds=(-180, 180), step=0.1, doc="Mu angle (degrees)")
+    dt = param.Number(1.0, bounds=(0.01, 60.0), step=0.1, doc="Exposure time (s)")
+    
+    # Button to trigger simulation update
+    update_button = param.Action(lambda x: x.param.trigger('update_button'), doc="Run Simulation")
+    
+    def __init__(self, **params):
+        super().__init__(**params)
+        beam_params = {
+            'wavelength': 1.6083041412808354
+        }
+        self.experiment = XrayExperiment(beam_params=beam_params)
+        
+        # Initialize all the plots
+        self.layout =  pn.GridSpec(
+            height=800,             # Set overall height
+            width=1200,             # Set overall width
+            sizing_mode='stretch_width',
+        )
+        self._init_plots()
+
+    def _init_plots(self):
+        self.plotly_fig = go.FigureWidget(self.experiment.diffractometer.visualize_detector_position(show=False))
+
+        self.mpl_q_vectors_x = Figure(figsize=(5, 5))
+        self.ax1 = self.mpl_q_vectors_x.add_subplot(111)
+        self.mpl_q_vectors_y = Figure(figsize=(5, 5))
+        self.ax2 = self.mpl_q_vectors_y.add_subplot(111)
+        self.mpl_q_vectors_z = Figure(figsize=(5, 5))
+        self.ax3 = self.mpl_q_vectors_z.add_subplot(111)
+
+        self.mpl_diff_pattern = Figure(figsize=(5, 5))
+        self.ax_dp = self.mpl_diff_pattern.add_subplot(111)
+
+        # Initial dummy data
+        self.update_plots()
+
+    def _update_diffractometer(self):
+        """Update the diffractometer with current parameter values"""
+        self.experiment.diffractometer.update_diff_status(
+            distance=self.distance,
+            delta=self.delta,
+            nu=self.nu,
+            phi=self.phi,
+            chi=self.chi,
+            eta=self.eta,
+            mu=self.mu
+        )
+    
+    @param.depends('update_button', watch=True)
+    def update_plots(self):
+        """Update all plots with current simulation results"""
+        # Update the diffractometer parameters
+        self._update_diffractometer()
+
+        self.ax1.clear()
+        self.ax1.contourf(self.experiment.diffractometer.cur_q_vectors_sample[..., 0], 
+                          levels=20, linestyles='solid')
+        contour = self.ax1.contour(self.experiment.diffractometer.cur_q_vectors_sample[..., 0], 
+                                   levels=20, linestyles='solid', colors='black')
+        self.ax1.clabel(contour, inline=True, fontsize=12, colors='black')
+        self.ax1.set_aspect('equal')
+
+        self.ax1.set_ylabel(r'$x$', fontsize=20)
+        self.ax1.set_xlabel(r'$z$', fontsize=20)
+        self.ax1.set_title(r'$q_x$', fontsize=20)
+
+        self.ax2.clear()
+        self.ax2.contourf(self.experiment.diffractometer.cur_q_vectors_sample[..., 1], 
+                          levels=20, linestyles='solid')
+        contour = self.ax2.contour(self.experiment.diffractometer.cur_q_vectors_sample[..., 1], 
+                                   levels=20, linestyles='solid', colors='black')
+        self.ax2.clabel(contour, inline=True, fontsize=12, colors='black')
+        self.ax2.set_aspect('equal')
+
+        self.ax2.set_ylabel(r'$x$', fontsize=20)
+        self.ax2.set_xlabel(r'$z$', fontsize=20)
+        self.ax2.set_title(r'$q_y$', fontsize=20)
+
+        self.ax3.clear()
+        self.ax3.contourf(self.experiment.diffractometer.cur_q_vectors_sample[..., 2], 
+                          levels=20, linestyles='solid')
+        contour = self.ax3.contour(self.experiment.diffractometer.cur_q_vectors_sample[..., 2], 
+                                   levels=20, linestyles='solid', colors='black')
+        self.ax3.clabel(contour, inline=True, fontsize=12, colors='black')
+        self.ax3.set_aspect('equal')
+
+        self.ax3.set_ylabel(r'$x$', fontsize=20)
+        self.ax3.set_xlabel(r'$z$', fontsize=20)
+        self.ax3.set_title(r'$q_x$', fontsize=20)
+        self.ax3.set_title(rf"$q_z$")
+        # Run the simulation to get updated data
+        # sim_data = self.diffractometer.simulate()
+
+        self.ax_dp.clear()
+        det_image = self.experiment.get_detector_image(exposure_time=self.dt)
+        self.ax_dp.imshow(det_image.apply_effects().image, 
+                          cmap='viridis', origin='lower')
+        self.ax_dp.set_aspect('equal')
+        self.ax_dp.set_title('Detector Image', fontdict={'fontsize': 20})
+        self.ax_dp.set_xlabel('Pixel Z', fontdict={'fontsize': 20})
+        self.ax_dp.set_ylabel('Pixel X', fontdict={'fontsize': 20})
+
+        self.mpl_q_vectors_x.canvas.draw_idle()
+        self.mpl_q_vectors_y.canvas.draw_idle()
+        self.mpl_q_vectors_z.canvas.draw_idle()
+
+        self.plotly_fig = go.FigureWidget(self.experiment.diffractometer.visualize_detector_position(show=False))
+
+        
+        # Add the main plotly figure (top left, spanning multiple rows and columns)
+        self.layout[0, 0:3] = pn.pane.Plotly(
+            self.plotly_fig, 
+            height=400,             # Fixed height for the plotly component
+            # sizing_mode='stretch_width'
+        )
+
+        self.layout[1, 0] = pn.pane.Matplotlib(
+            self.mpl_q_vectors_x,
+            height=400,             # Fixed height for the plotly component
+            sizing_mode='stretch_width')
+        self.layout[1, 1] = pn.pane.Matplotlib(
+            self.mpl_q_vectors_y,
+            height=400,             # Fixed height for the plotly component
+            sizing_mode='stretch_width')
+        self.layout[1, 2] = pn.pane.Matplotlib(
+            self.mpl_q_vectors_z,
+            height=400,             # Fixed height for the plotly component
+            sizing_mode='stretch_width')
+
+
+        # Add the rightmost plot and parameter controls
+        self.layout[0, 3:5] = pn.pane.Matplotlib(
+            self.mpl_diff_pattern,
+            height=400,             # Fixed height for the plotly component
+            sizing_mode='stretch_width'
+        )
+
+    def create_parameter_controls(self):
+        # Create a list to hold all parameter rows
+        param_rows = []
+        
+        # Define the parameters and their step sizes
+        parameters = [
+            ('distance', 'Distance', 10.0),
+            ('delta', 'Delta', 0.1),
+            ('nu', 'Nu', 0.1),
+            ('phi', 'Phi', 0.1),
+            ('chi', 'Chi', 0.1),
+            ('eta', 'Eta', 0.1),
+            ('mu', 'Mu', 0.1),
+            ('dt', 'Dt', 1.0),
+        ]
+        
+        # Create a control row for each parameter
+        for param_name, label, step_size in parameters:
+            # Get current value from the parameter
+            current_value = getattr(self, param_name)
+            
+            # Create input widget with current value and proper step size
+            input_widget = pn.widgets.FloatInput(
+                name=label,  # Use the human-readable label
+                value=current_value,  # Initialize with current parameter value
+                step=step_size
+            )
+            
+            # Link the widget to the parameter (bidirectional binding)
+            # When widget changes, update parameter
+            input_widget.param.watch(
+                lambda event, pname=param_name: setattr(self, pname, event.new),
+                'value'
+            )
+            
+            # When parameter changes, update widget
+            self.param.watch(
+                lambda event, widget=input_widget: setattr(widget, 'value', event.new),
+                param_name
+            )
+            
+            param_rows.append(input_widget)
+        
+        # # Add a button to update the plots
+        # update_button = pn.widgets.Button(
+        #     name="Update Simulation", 
+        #     button_type="primary"
+        # )
+        # update_button.on_click(lambda event: self.update_plots())
+        # param_rows.append(update_button)
+        
+        # Stack all parameter rows into a column
+        return pn.Column(*param_rows, margin=(10, 5))
+    
+    def view(self):
+        """Create the Panel layout for the GUI"""
+        # Create parameter widgets table
+        param_widgets = pn.Param(
+            self.param, 
+            widgets={
+                'distance': {'width': 100, 'sizing_mode': 'stretch_width'},
+                'delta': {'width': 100, 'sizing_mode': 'stretch_width'},
+                'nu': {'width': 100, 'sizing_mode': 'stretch_width'},
+                'phi': {'width': 100, 'sizing_mode': 'stretch_width'},
+                'chi': {'width': 100, 'sizing_mode': 'stretch_width'},
+                'eta': {'width': 100, 'sizing_mode': 'stretch_width'},
+                'mu': {'width': 100, 'sizing_mode': 'stretch_width'},
+                'dt': {'width': 100, 'sizing_mode': 'stretch_width'},
+            },
+            show_name=True,
+            name='Parameters',
+            sizing_mode='stretch_width'
+        )
+        
+        
+        # Add the main plotly figure (top left, spanning multiple rows and columns)
+        self.layout[0, 0:3] = pn.pane.Plotly(
+            self.plotly_fig, 
+            height=400, 
+            # sizing_mode='stretch_width'
+        )
+
+        self.layout[1, 0] = pn.pane.Matplotlib(
+            self.mpl_q_vectors_x,
+            height=400,
+            sizing_mode='stretch_width')
+        self.layout[1, 1] = pn.pane.Matplotlib(
+            self.mpl_q_vectors_y,
+            height=400,
+            sizing_mode='stretch_width')
+        self.layout[1, 2] = pn.pane.Matplotlib(
+            self.mpl_q_vectors_z,
+            height=400,
+            sizing_mode='stretch_width')
+
+
+        # Add the rightmost plot and parameter controls
+        self.layout[1, 3] = param_widgets
+        self.layout[0, 3:5] = pn.pane.Matplotlib(
+            self.mpl_diff_pattern,
+            height=500,             # Fixed height for the plotly component
+            sizing_mode='stretch_width'
+        )
+
+        # Add the parameter controls to the right side
+        parameter_controls = self.create_parameter_controls()
+        self.layout[1, 4] = parameter_controls
+        
+        # # Add update button at the bottom of controls
+        # update_button = pn.widgets.Button(
+        #     name="Update Simulation",
+        #     button_type="primary",
+        #     width=150
+        # )
+        # update_button.on_click(lambda event: self.update_plots())
+        
+        return self.layout
+
+# Main app function
+def create_app():
+    # Create the GUI instance
+    gui = DiffractometerGUI()
+    
+    # Create the Panel app with a title
+    app = pn.template.MaterialTemplate(
+        title="Diffractometer Simulation GUI",
+        sidebar_width=0,  # No sidebar needed
+    )
+    
+    # Add the GUI to the main area
+    app.main.append(gui.view())
+    
+    return app
+
+# Run the app
+if __name__ == "__main__":
+    app = create_app()
+    app.servable()
+    pn.serve(app)
+    # For inline Jupyter display use: app.show()
+    # For a standalone server use: app.servable(); pn.serve(app)
