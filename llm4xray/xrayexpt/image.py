@@ -28,9 +28,7 @@ class DetectorImage:
                  exposure_time: float = 1.0,
                  effects: List[str] = [],
                  ADU_per_photon: float = 400.0,
-                 detector_params: Optional[Dict] = None,
-                 artifact_params: Optional[Dict] = None,
-                 beam_params: Optional[Dict] = None):
+                 artifact_params: Optional[Dict] = None):
         """
         Initialize with a raw intensity pattern.
         
@@ -38,7 +36,6 @@ class DetectorImage:
             intensity: 2D array of diffraction intensities, photons/second
             q_vectors: 3D array of reciprocal space vectors (sx, sz, 3)
             exposure_time: Exposure time in seconds
-            detector_params: Dictionary of detector parameters
             artifact_params: Dictionary of artifact parameters
             beam_params: Dictionary of beam parameters
         """
@@ -57,15 +54,6 @@ class DetectorImage:
             np.random.poisson(exposure_time * intensity.copy().astype(float))
         
 
-        # Default detector parameters
-        self._default_detector_params = {
-            'distance': 400.0,              # mm
-            'sx':       128.0,              # mm
-            'nx':       256,
-            'sz':       128.0,              # mm
-            'nz':       256,
-        }
-
         self._default_artifact_params = {
             'readout_noise': 50.0,          # std dev of Gaussian noise (ADU)
             'dark_current_rate': 5,         # ADU/pixel/second
@@ -76,31 +64,15 @@ class DetectorImage:
             'background_level': self.ADU_per_photon,      # baseline ADU
         }
         
-        # Default beam parameters
-        self._default_beam_params = {
-            'wavelength': 1.54,            # Angstroms (Cu Ka)
-            'beam_divergence': 0.1,        # degrees
-            'flux': 1e9                    # photons/second
-        }
-        
-        # Set parameters or use defaults
-        self.detector_params = self._default_detector_params.copy()
-        if detector_params is not None:
-            self.detector_params.update(detector_params)
-        
         self.artifact_params = self._default_artifact_params.copy()
         if artifact_params is not None:
             self.artifact_params.update(artifact_params)
 
-        self.beam_params = self._default_beam_params.copy()
-        if beam_params is not None:
-            self.beam_params.update(beam_params)
-        
-
-        # Set the target effects
-        self.target_effects = effects
         # Track applied effects
         self.applied_effects = []
+        # Set the target effects
+        self.set_effects(effects)
+        self.apply_effects()
     
     def reset(self):
         """Reset the working image to the original raw intensity."""
@@ -249,6 +221,16 @@ class DetectorImage:
     
     def set_effects(self, effects: List[str]):
         """Set the effects to apply to the image."""
+        if effects == 'all':
+            effects = [
+                'readout_noise',
+                'dark_current',
+                'gain_variation_noise',
+                'dead_hot_pixels',
+                'detector_saturation',
+                'diffuse_background',
+                'beam_stop'
+            ]
         self.target_effects = effects
     
     def add_effect(self, effect: str):
@@ -278,44 +260,6 @@ class DetectorImage:
                 raise ValueError(f"Unknown effect: {effect}")
         self.image = np.floor(self.image)
         return self
-    
-    # def set_and_apply_effects(self, effects: List[str]):
-    #     """Set and apply the effects to the image."""
-    #     self.target_effects = []
-    #     return self.apply_effects(effects)
-    
-    # def apply_effects(self, effects: List[str]=None):
-    #     if effects is None:
-    #         effects = self.target_effects
-    #     for effect in effects:
-    #         if effect == 'readout_noise':
-    #             self.apply_readout_noise()
-    #         elif effect == 'dark_current':
-    #             self.apply_dark_current()
-    #         elif effect == 'gain_variation_noise':
-    #             self.apply_gain_variation_noise()
-    #         elif effect == 'dead_hot_pixels':
-    #             self.apply_dead_hot_pixels()
-    #         elif effect == 'detector_saturation':
-    #             self.apply_detector_saturation()
-    #         elif effect == 'diffuse_background':
-    #             self.apply_diffuse_background()
-    #         elif effect == 'beam_stop':
-    #             self.apply_beam_stop()
-    #         else:
-    #             raise ValueError(f"Unknown effect: {effect}")
-    #     return self
-    
-    # def apply_all_effects(self):
-    #     """Apply all effects to the image."""
-    #     self.apply_readout_noise()
-    #     self.apply_dark_current()
-    #     self.apply_gain_variation_noise()
-    #     self.apply_dead_hot_pixels()
-    #     self.apply_detector_saturation()
-    #     self.apply_diffuse_background()
-    #     self.apply_beam_stop()
-    #     return self
 
     def set_all_effects(self):
         """Set all effects to apply to the image."""
@@ -335,7 +279,7 @@ class DetectorImage:
         self.set_all_effects()
         return self.apply_effects()
     
-    def plot(self, log_scale=True, title=None, cmap='viridis', figsize=(6, 4), **kwargs):
+    def plot(self, log_scale=False, title=None, cmap='viridis', figsize=(6, 4), **kwargs):
         """
         Plot the current image.
         
@@ -345,6 +289,7 @@ class DetectorImage:
             cmap: Colormap
             figsize: Figure size
         """
+        
         plt.figure(figsize=figsize)
         
         if log_scale:
@@ -366,7 +311,7 @@ class DetectorImage:
         plt.tight_layout()
         plt.show()
     
-    def compare_with_raw(self, log_scale=True, figsize=(15, 7)):
+    def compare_with_raw(self, log_scale=False, figsize=(15, 7)):
         """
         Compare current image with raw intensity.
         

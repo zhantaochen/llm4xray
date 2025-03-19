@@ -1,10 +1,8 @@
 import numpy as np
-from pymatgen.core.structure import Structure
+from pymatgen.core.structure import Structure, Lattice
+import os
 
-dummy_structure = Structure.from_spacegroup("P6/mmm", 
-                                            [[2.46, 0, 0], [-1.23, 2.13, 0], [0, 0, 20]], 
-                                            ["C"], [[0, 0, 0]]
-                                            )  # Default to graphene if None
+dummy_structure = Structure.from_file(os.path.join(os.path.dirname(__file__), "assets/mp-19807.cif"))
 
 class Sample:
     def __init__(
@@ -33,3 +31,18 @@ class Sample:
         self.size = size
         
         self.volume = np.prod(self.size)
+        
+    def __repr__(self):
+        orientation_str = "\n".join(
+            [" ".join(f"{val:10.4f}" for val in row) for row in self.orientation]
+        )
+        info = (
+            "Sample Parameters:\n"
+            "-------------------\n"
+            f"Structure:\n{self.structure}\n\n"
+            "Orientation Matrix:\n"
+            f"{orientation_str}\n\n"
+            f"Size (mm): {self.size}\n"
+            f"Volume (mm³): {self.volume:.2f}\n"
+        )
+        return info

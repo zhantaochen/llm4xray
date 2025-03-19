@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 @dataclass
-class Sample:
+class Beam:
     wavelength: float = 1.0  # Wavelength of the beam in Angstrom
     size: float = 0.2        # Size of the beam in mm
     flux: float = 1e9        # Flux of the beam in photons/s

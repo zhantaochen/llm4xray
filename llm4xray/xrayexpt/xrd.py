@@ -49,7 +49,7 @@ WAVELENGTHS = {
 }
 
 with open(
-    os.path.join(os.path.dirname(__file__), "atomic_scattering_params.json"),
+    os.path.join(os.path.dirname(__file__), "assets/atomic_scattering_params.json"),
     encoding="utf-8",
 ) as file:
     ATOMIC_SCATTERING_PARAMS = json.load(file)
@@ -276,7 +276,7 @@ class XRDCalculator(AbstractDiffractionPatternCalculator):
                 y.append(v[0])
                 hkls.append([{"hkl": hkl, "multiplicity": mult} for hkl, mult in fam.items()])
                 d_hkls.append(v[2])
-                peaks_filtered.append([k,] + [v[0], np.asarray(v[1])[:,[0,1,3]], v[2]])
+                peaks_filtered.append([k,] + [v[0], np.asarray(v[1])[:,[0,1,-1]], v[2]])
         xrd = DiffractionPattern(x, y, hkls, d_hkls)
         xrd_peaks = pd.DataFrame(peaks_filtered, columns=['tth', 'intensity', 'hkl', 'd_hkl'])
         if scaled:
