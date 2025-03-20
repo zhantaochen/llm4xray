@@ -90,7 +90,8 @@ class DiffractometerStatus:
     
     @property
     def R_sample(self):
-        return torch.matmul(torch.matmul(torch.matmul(self.R_phi, self.R_chi), self.R_eta), self.R_mu)
+        # return torch.matmul(torch.matmul(torch.matmul(self.R_phi, self.R_chi), self.R_eta), self.R_mu)
+        return torch.matmul(self.R_mu, torch.matmul(self.R_eta, torch.matmul(self.R_chi, self.R_phi)))
 
     def get_q_vectors_sample(self, cur_q_vectors):
         return torch.matmul(cur_q_vectors, self.R_sample)
