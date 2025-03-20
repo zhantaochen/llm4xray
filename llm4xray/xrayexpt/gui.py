@@ -128,7 +128,8 @@ class DiffractometerGUI(param.Parameterized):
         self.ax_dp.imshow(det_image.apply_effects().image, 
                           cmap='viridis', origin='lower')
         self.ax_dp.set_aspect('equal')
-        self.ax_dp.set_title('Detector Image', fontdict={'fontsize': 20})
+        self.ax_dp.set_title(f'Detector Image (ph/pix/s={det_image.avg_photons_per_pixel_per_second:.4e})', 
+                             fontdict={'fontsize': 20})
         self.ax_dp.set_xlabel('Pixel Z', fontdict={'fontsize': 20})
         self.ax_dp.set_ylabel('Pixel X', fontdict={'fontsize': 20})
 
@@ -166,12 +167,12 @@ class DiffractometerGUI(param.Parameterized):
             height=400,             # Fixed height for the plotly component
             sizing_mode='stretch_width'
         )
-
+    
     def create_parameter_controls(self):
         # Create a list to hold all parameter rows
         param_rows = []
         
-        # Define the parameters and their step sizes
+        # Define the parameters and their initial step sizes
         parameters = [
             ('distance', 'Distance', 10.0),
             ('delta', 'Delta', 0.1),
@@ -184,42 +185,134 @@ class DiffractometerGUI(param.Parameterized):
         ]
         
         # Create a control row for each parameter
-        for param_name, label, step_size in parameters:
+        for param_name, label, default_step in parameters:
             # Get current value from the parameter
             current_value = getattr(self, param_name)
             
-            # Create input widget with current value and proper step size
+            # Create a row for this parameter
+            param_row = pn.Row()
+            
+            # Create input widget with current value
             input_widget = pn.widgets.FloatInput(
-                name=label,  # Use the human-readable label
-                value=current_value,  # Initialize with current parameter value
-                step=step_size
+                name=label,
+                value=current_value,
+                step=default_step
             )
             
-            # Link the widget to the parameter (bidirectional binding)
-            # When widget changes, update parameter
-            input_widget.param.watch(
-                lambda event, pname=param_name: setattr(self, pname, event.new),
+            # Create step size input widget
+            step_widget = pn.widgets.FloatInput(
+                name=f"Δ {label}",
+                value=default_step,
+                step=default_step/10,  # Step for the step input is 1/10 of default
+                width=100  # Make it smaller than the main input
+            )
+            
+            # When step size changes, update the main input's step size
+            step_widget.param.watch(
+                lambda event, widget=input_widget: setattr(widget, 'step', event.new),
                 'value'
             )
             
-            # When parameter changes, update widget
-            self.param.watch(
-                lambda event, widget=input_widget: setattr(widget, 'value', event.new),
-                param_name
-            )
+            # Link the widget to the parameter with rounding
+            def update_param(event, pname=param_name):
+                # Round to 6 decimal places to avoid floating point issues
+                rounded_value = round(event.new, 6)
+                setattr(self, pname, rounded_value)
             
-            param_rows.append(input_widget)
-        
-        # # Add a button to update the plots
-        # update_button = pn.widgets.Button(
-        #     name="Update Simulation", 
-        #     button_type="primary"
-        # )
-        # update_button.on_click(lambda event: self.update_plots())
-        # param_rows.append(update_button)
+            input_widget.param.watch(update_param, 'value')
+            
+            # When parameter changes, update widget
+            def update_widget(event, widget=input_widget):
+                # Round to 6 decimal places to avoid floating point issues
+                rounded_value = round(event.new, 6)
+                setattr(widget, 'value', rounded_value)
+            
+            self.param.watch(update_widget, param_name)
+            
+            # Add widgets to the row
+            param_row.append(input_widget)
+            param_row.append(step_widget)
+            param_rows.append(param_row)
         
         # Stack all parameter rows into a column
-        return pn.Column(*param_rows, margin=(10, 5))
+        return pn.Column(*param_rows, margin=(5, 2))
+    
+    # def view(self):
+    #     """Create the Panel layout for the GUI"""
+    #     # Create parameter widgets table (without the update button)
+    #     param_widgets = pn.Param(
+    #         self.param, 
+    #         parameters=['distance', 'delta', 'nu', 'phi', 'chi', 'eta', 'mu', 'dt'],  # Explicitly list parameters to include
+    #         widgets={
+    #             'distance': {'width': 100, 'sizing_mode': 'stretch_width'},
+    #             'delta': {'width': 100, 'sizing_mode': 'stretch_width'},
+    #             'nu': {'width': 100, 'sizing_mode': 'stretch_width'},
+    #             'phi': {'width': 100, 'sizing_mode': 'stretch_width'},
+    #             'chi': {'width': 100, 'sizing_mode': 'stretch_width'},
+    #             'eta': {'width': 100, 'sizing_mode': 'stretch_width'},
+    #             'mu': {'width': 100, 'sizing_mode': 'stretch_width'},
+    #             'dt': {'width': 100, 'sizing_mode': 'stretch_width'},
+    #         },
+    #         show_name=True,
+    #         name='Parameters',
+    #         sizing_mode='stretch_width'
+    #     )
+        
+    #     # Create a separate update button
+    #     update_button = pn.widgets.Button(
+    #         name="Run Simulation",
+    #         button_type="primary",
+    #         width=50,
+    #         height=50
+    #     )
+    #     update_button.on_click(lambda event: self.param.trigger('update_button'))
+        
+    #     # Add the main plotly figure (top left, spanning multiple rows and columns)
+    #     self.layout[0, 0:3] = pn.pane.Plotly(
+    #         self.plotly_fig, 
+    #         height=400, 
+    #         # sizing_mode='stretch_width'
+    #     )
+
+    #     self.layout[1, 0] = pn.pane.Matplotlib(
+    #         self.mpl_q_vectors_x,
+    #         height=400,
+    #         sizing_mode='stretch_width')
+    #     self.layout[1, 1] = pn.pane.Matplotlib(
+    #         self.mpl_q_vectors_y,
+    #         height=400,
+    #         sizing_mode='stretch_width')
+    #     self.layout[1, 2] = pn.pane.Matplotlib(
+    #         self.mpl_q_vectors_z,
+    #         height=400,
+    #         sizing_mode='stretch_width')
+
+    #     # Add the parameter controls to the right side
+    #     parameter_controls = self.create_parameter_controls()
+        
+    #     # Place the detector image at the top right
+    #     self.layout[0, 3:5] = pn.pane.Matplotlib(
+    #         self.mpl_diff_pattern,
+    #         height=500,
+    #         sizing_mode='stretch_width'
+    #     )
+        
+    #     # Place parameter widgets
+    #     self.layout[1, 3] = param_widgets
+    #     self.layout[1, 4] = parameter_controls
+        
+    #     # Place the update button in a separate position
+    #     # Option 1: Place it at the bottom of a column
+    #     # self.layout[2, 3] = update_button
+        
+    #     # Option 2: Center it in a row with some spacing
+    #     self.layout[2, 1] = pn.Row(pn.Spacer(), update_button, pn.Spacer(), sizing_mode='stretch_width')
+        
+    #     # Option 3: Place it in the header of a panel
+    #     # header_panel = pn.panel(update_button, header="Controls", sizing_mode='stretch_width')
+    #     # self.layout[2, 3:5] = header_panel
+        
+    #     return self.layout
     
     def view(self):
         """Create the Panel layout for the GUI"""

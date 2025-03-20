@@ -259,6 +259,7 @@ class DetectorImage:
             else:
                 raise ValueError(f"Unknown effect: {effect}")
         self.image = np.floor(self.image)
+        self.avg_photons_per_pixel_per_second = self.image.sum() / self.ADU_per_photon / self.exposure_time / self.image.size
         return self
 
     def set_all_effects(self):

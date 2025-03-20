@@ -20,11 +20,6 @@ class XrayExperiment:
             'npix_y': 128,
             'size_x': 100.0, # mm
             'size_y': 100.0, # mm
-            'distance': 1000.0, # mm
-            'ang_delta': 0.0, # deg
-            'ang_nu': 0.0, # deg
-            'beam_stop_radius': 3.0, # mm
-            'beam_stop_distance': 900.0, # mm
         }
         self._default_sample_params = {
             'structure': None,
