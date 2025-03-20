@@ -44,8 +44,8 @@ class DiffractometerGUI(param.Parameterized):
         
         # Initialize all the plots
         self.layout =  pn.GridSpec(
-            height=800,             # Set overall height
-            width=1200,             # Set overall width
+            height=1000,             # Set overall height
+            width =1200,             # Set overall width
             sizing_mode='stretch_width',
         )
         self._init_plots()
@@ -92,9 +92,10 @@ class DiffractometerGUI(param.Parameterized):
         self.ax1.clabel(contour, inline=True, fontsize=12, colors='black')
         self.ax1.set_aspect('equal')
 
-        self.ax1.set_ylabel(r'$x$', fontsize=20)
-        self.ax1.set_xlabel(r'$z$', fontsize=20)
+        self.ax1.set_ylabel(r'Pixel $x$', fontsize=20)
+        self.ax1.set_xlabel(r'Pixel $z$', fontsize=20)
         self.ax1.set_title(r'$q_x$', fontsize=20)
+        self.mpl_q_vectors_x.tight_layout()
 
         self.ax2.clear()
         self.ax2.contourf(self.experiment.diffractometer.cur_q_vectors_sample[..., 1], 
@@ -104,9 +105,10 @@ class DiffractometerGUI(param.Parameterized):
         self.ax2.clabel(contour, inline=True, fontsize=12, colors='black')
         self.ax2.set_aspect('equal')
 
-        self.ax2.set_ylabel(r'$x$', fontsize=20)
-        self.ax2.set_xlabel(r'$z$', fontsize=20)
+        self.ax2.set_ylabel(r'Pixel $x$', fontsize=20)
+        self.ax2.set_xlabel(r'Pixel $z$', fontsize=20)
         self.ax2.set_title(r'$q_y$', fontsize=20)
+        self.mpl_q_vectors_y.tight_layout()
 
         self.ax3.clear()
         self.ax3.contourf(self.experiment.diffractometer.cur_q_vectors_sample[..., 2], 
@@ -116,10 +118,10 @@ class DiffractometerGUI(param.Parameterized):
         self.ax3.clabel(contour, inline=True, fontsize=12, colors='black')
         self.ax3.set_aspect('equal')
 
-        self.ax3.set_ylabel(r'$x$', fontsize=20)
-        self.ax3.set_xlabel(r'$z$', fontsize=20)
-        self.ax3.set_title(r'$q_x$', fontsize=20)
-        self.ax3.set_title(rf"$q_z$")
+        self.ax3.set_ylabel(r'Pixel $x$', fontsize=20)
+        self.ax3.set_xlabel(r'Pixel $z$', fontsize=20)
+        self.ax3.set_title(r'$q_z$', fontsize=20)
+        self.mpl_q_vectors_z.tight_layout()
         # Run the simulation to get updated data
         # sim_data = self.diffractometer.simulate()
 
@@ -128,14 +130,16 @@ class DiffractometerGUI(param.Parameterized):
         self.ax_dp.imshow(det_image.apply_effects().image, 
                           cmap='viridis', origin='lower')
         self.ax_dp.set_aspect('equal')
-        self.ax_dp.set_title(f'Detector Image (ph/pix/s={det_image.avg_photons_per_pixel_per_second:.4e})', 
+        self.ax_dp.set_title(f'Detector (ph/pix/s={det_image.avg_photons_per_pixel_per_second:.3e})', 
                              fontdict={'fontsize': 20})
-        self.ax_dp.set_xlabel('Pixel Z', fontdict={'fontsize': 20})
-        self.ax_dp.set_ylabel('Pixel X', fontdict={'fontsize': 20})
+        self.ax_dp.set_xlabel('Pixel $z$', fontdict={'fontsize': 20})
+        self.ax_dp.set_ylabel('Pixel $x$', fontdict={'fontsize': 20})
+        self.mpl_diff_pattern.tight_layout()
 
         self.mpl_q_vectors_x.canvas.draw_idle()
         self.mpl_q_vectors_y.canvas.draw_idle()
         self.mpl_q_vectors_z.canvas.draw_idle()
+        self.mpl_diff_pattern.canvas.draw_idle()
 
         self.plotly_fig = go.FigureWidget(self.experiment.diffractometer.visualize_detector_position(show=False))
 
@@ -164,7 +168,7 @@ class DiffractometerGUI(param.Parameterized):
         # Add the rightmost plot and parameter controls
         self.layout[0, 3:5] = pn.pane.Matplotlib(
             self.mpl_diff_pattern,
-            height=400,             # Fixed height for the plotly component
+            height=500,             # Fixed height for the plotly component
             sizing_mode='stretch_width'
         )
     
@@ -360,7 +364,7 @@ class DiffractometerGUI(param.Parameterized):
         self.layout[1, 3] = param_widgets
         self.layout[0, 3:5] = pn.pane.Matplotlib(
             self.mpl_diff_pattern,
-            height=500,             # Fixed height for the plotly component
+            height=400,             # Fixed height for the plotly component
             sizing_mode='stretch_width'
         )
 
