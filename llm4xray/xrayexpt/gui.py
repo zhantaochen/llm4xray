@@ -15,7 +15,6 @@ root_dir = Path(__file__).parent.parent.parent
 sys.path.append(str(root_dir))
 
 from llm4xray.xrayexpt.experiment import XrayExperiment
-# from .experiment import XrayExperiment
 
 # Enable Panel extensions
 pn.extension('plotly')
@@ -241,83 +240,6 @@ class DiffractometerGUI(param.Parameterized):
         # Stack all parameter rows into a column
         return pn.Column(*param_rows, margin=(5, 2))
     
-    # def view(self):
-    #     """Create the Panel layout for the GUI"""
-    #     # Create parameter widgets table (without the update button)
-    #     param_widgets = pn.Param(
-    #         self.param, 
-    #         parameters=['distance', 'delta', 'nu', 'phi', 'chi', 'eta', 'mu', 'dt'],  # Explicitly list parameters to include
-    #         widgets={
-    #             'distance': {'width': 100, 'sizing_mode': 'stretch_width'},
-    #             'delta': {'width': 100, 'sizing_mode': 'stretch_width'},
-    #             'nu': {'width': 100, 'sizing_mode': 'stretch_width'},
-    #             'phi': {'width': 100, 'sizing_mode': 'stretch_width'},
-    #             'chi': {'width': 100, 'sizing_mode': 'stretch_width'},
-    #             'eta': {'width': 100, 'sizing_mode': 'stretch_width'},
-    #             'mu': {'width': 100, 'sizing_mode': 'stretch_width'},
-    #             'dt': {'width': 100, 'sizing_mode': 'stretch_width'},
-    #         },
-    #         show_name=True,
-    #         name='Parameters',
-    #         sizing_mode='stretch_width'
-    #     )
-        
-    #     # Create a separate update button
-    #     update_button = pn.widgets.Button(
-    #         name="Run Simulation",
-    #         button_type="primary",
-    #         width=50,
-    #         height=50
-    #     )
-    #     update_button.on_click(lambda event: self.param.trigger('update_button'))
-        
-    #     # Add the main plotly figure (top left, spanning multiple rows and columns)
-    #     self.layout[0, 0:3] = pn.pane.Plotly(
-    #         self.plotly_fig, 
-    #         height=400, 
-    #         # sizing_mode='stretch_width'
-    #     )
-
-    #     self.layout[1, 0] = pn.pane.Matplotlib(
-    #         self.mpl_q_vectors_x,
-    #         height=400,
-    #         sizing_mode='stretch_width')
-    #     self.layout[1, 1] = pn.pane.Matplotlib(
-    #         self.mpl_q_vectors_y,
-    #         height=400,
-    #         sizing_mode='stretch_width')
-    #     self.layout[1, 2] = pn.pane.Matplotlib(
-    #         self.mpl_q_vectors_z,
-    #         height=400,
-    #         sizing_mode='stretch_width')
-
-    #     # Add the parameter controls to the right side
-    #     parameter_controls = self.create_parameter_controls()
-        
-    #     # Place the detector image at the top right
-    #     self.layout[0, 3:5] = pn.pane.Matplotlib(
-    #         self.mpl_diff_pattern,
-    #         height=500,
-    #         sizing_mode='stretch_width'
-    #     )
-        
-    #     # Place parameter widgets
-    #     self.layout[1, 3] = param_widgets
-    #     self.layout[1, 4] = parameter_controls
-        
-    #     # Place the update button in a separate position
-    #     # Option 1: Place it at the bottom of a column
-    #     # self.layout[2, 3] = update_button
-        
-    #     # Option 2: Center it in a row with some spacing
-    #     self.layout[2, 1] = pn.Row(pn.Spacer(), update_button, pn.Spacer(), sizing_mode='stretch_width')
-        
-    #     # Option 3: Place it in the header of a panel
-    #     # header_panel = pn.panel(update_button, header="Controls", sizing_mode='stretch_width')
-    #     # self.layout[2, 3:5] = header_panel
-        
-    #     return self.layout
-    
     def view(self):
         """Create the Panel layout for the GUI"""
         # Create parameter widgets table
@@ -371,14 +293,6 @@ class DiffractometerGUI(param.Parameterized):
         # Add the parameter controls to the right side
         parameter_controls = self.create_parameter_controls()
         self.layout[1, 4] = parameter_controls
-        
-        # # Add update button at the bottom of controls
-        # update_button = pn.widgets.Button(
-        #     name="Update Simulation",
-        #     button_type="primary",
-        #     width=150
-        # )
-        # update_button.on_click(lambda event: self.update_plots())
         
         return self.layout
 
