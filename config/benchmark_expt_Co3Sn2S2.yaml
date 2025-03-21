@@ -1,0 +1,34 @@
+name: demo_expt_Co3Sn2S2
+
+beam:
+  wavelength: 1.6083041412808354
+  flux: 1e9
+  size: 0.2 # mm of FWHM
+
+sample:
+  structure: llm4xray/xrayexpt/assets/mp-19807.cif
+  orientation: 'none'
+  size: [0.5, 0.5, 0.5] # mm of FWHM
+
+diffractometer:
+  npix_x: 256
+  npix_z: 256
+  size_x: 100
+  size_z: 100
+  distance: 600
+
+  # initial orientation of the sample
+  phi: 0.0
+  chi: 0.0
+  eta: 0.0
+  mu: 0.0
+
+  # initial orientation of the detector
+  delta: 0.0
+  nu: 0.0
+
+  # beam stop
+  beam_stop_radius: 3.0 # mm
+  beam_stop_distance: 360 # mm
+
+

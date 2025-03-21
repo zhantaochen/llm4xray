@@ -1,4 +1,6 @@
 import panel as pn
+# Enable Panel extensions
+pn.extension('plotly')
 import param
 import numpy as np
 import plotly.graph_objects as go
@@ -16,13 +18,23 @@ sys.path.append(str(root_dir))
 
 from llm4xray.xrayexpt.experiment import XrayExperiment
 
-# Enable Panel extensions
-pn.extension('plotly')
+from omegaconf import OmegaConf
+import argparse
+
+# Parse command-line arguments
+parser = argparse.ArgumentParser(description="Run the Diffractometer Simulation GUI.")
+parser.add_argument(
+    "--config", "-c", 
+    type=str, 
+    required=False, 
+    help="Path to the configuration file for the diffractometer simulation."
+)
+args, unknown = parser.parse_known_args()
 
 # Panel-based GUI controller class
 class DiffractometerGUI(param.Parameterized):
     # Parameters that will appear in the controls table
-    distance = param.Number(400.0, bounds=(100, 500), step=10.0, doc="Detector distance (mm)")
+    distance = param.Number(400.0, bounds=(100, 1000), step=10.0, doc="Detector distance (mm)")
     delta = param.Number(0.0, bounds=(-180, 180), step=0.1, doc="Delta angle (degrees)")
     nu = param.Number(0.0, bounds=(-180, 180), step=0.1, doc="Nu angle (degrees)")
     phi = param.Number(0.0, bounds=(-180, 180), step=0.1, doc="Phi angle (degrees)")
@@ -48,13 +60,19 @@ class DiffractometerGUI(param.Parameterized):
     update_button = param.Action(lambda x: x.param.trigger('update_button'), doc="Run Simulation")
     run_scan_button = param.Action(lambda x: x.param.trigger('run_scan_button'), doc="Run Scan")
     
-    def __init__(self, **params):
+    def __init__(self, config_path=None, **params):
         super().__init__(**params)
-        beam_params = {
-            'wavelength': 1.6083041412808354
-        }
-        self.experiment = XrayExperiment(beam_params=beam_params)
-        
+        if config_path is None:
+            config_path = 'config/demo_expt_Co3Sn2S2.yaml'
+        config = OmegaConf.load(config_path)
+        self.experiment = XrayExperiment(
+            beam_params=config.beam,
+            diffractometer_params=config.diffractometer,
+            sample_params=config.sample
+        )
+        self._init_params()
+        self._update_roi_bounds()
+
         # Initialize all the plots
         self.layout =  pn.GridSpec(
             height=1400,             # Set overall height
@@ -62,6 +80,31 @@ class DiffractometerGUI(param.Parameterized):
             sizing_mode='stretch_width',
         )
         self._init_plots()
+
+    def _update_roi_bounds(self):
+        """Update ROI parameter bounds based on detector dimensions"""
+        # Get detector dimensions
+        npix_x = self.experiment.diffractometer.detector.npix_x
+        npix_z = self.experiment.diffractometer.detector.npix_z
+        
+        # Update the parameter bounds
+        self.param.roi_x_min.bounds = (0, npix_x)
+        self.param.roi_x_max.bounds = (0, npix_x)
+        self.param.roi_z_min.bounds = (0, npix_z)
+        self.param.roi_z_max.bounds = (0, npix_z)
+        
+        # Also update the default values to use the full detector by default
+        self.roi_x_max = npix_x
+        self.roi_z_max = npix_z
+    
+    def _init_params(self):
+        self.distance = self.experiment.diffractometer.diff_status.distance
+        self.delta = self.experiment.diffractometer.diff_status.delta
+        self.nu = self.experiment.diffractometer.diff_status.nu
+        self.phi = self.experiment.diffractometer.diff_status.phi
+        self.chi = self.experiment.diffractometer.diff_status.chi
+        self.eta = self.experiment.diffractometer.diff_status.eta
+        self.mu = self.experiment.diffractometer.diff_status.mu
 
     def _init_plots(self):
         self.plotly_fig = go.FigureWidget(self.experiment.diffractometer.visualize_detector_position(show=False))
@@ -75,6 +118,14 @@ class DiffractometerGUI(param.Parameterized):
 
         self.mpl_diff_pattern = Figure(figsize=(5, 5))
         self.ax_dp = self.mpl_diff_pattern.add_subplot(111)
+        
+        self.scan_fig = go.Figure()
+        self.scan_fig.update_layout(
+            title="Scan Results: Intensity vs Parameter",
+            xaxis_title="Parameter Value",
+            yaxis_title="Intensity (a.u.)",
+            height=300
+        )
 
         # Initial dummy data
         self.update_plots()
@@ -147,6 +198,10 @@ class DiffractometerGUI(param.Parameterized):
                              fontdict={'fontsize': 20})
         self.ax_dp.set_xlabel('Pixel $z$', fontdict={'fontsize': 20})
         self.ax_dp.set_ylabel('Pixel $x$', fontdict={'fontsize': 20})
+        self.ax_dp.vlines([self.roi_z_min, self.roi_z_max], self.roi_x_min, self.roi_x_max, colors='r', linestyles='dashed')
+        self.ax_dp.hlines([self.roi_x_min, self.roi_x_max], self.roi_z_min, self.roi_z_max, colors='r', linestyles='dashed')
+        self.ax_dp.set_xlim([0, det_image.image.shape[1]-1])
+        self.ax_dp.set_ylim([0, det_image.image.shape[0]-1])
         self.mpl_diff_pattern.tight_layout()
 
         self.mpl_q_vectors_x.canvas.draw_idle()
@@ -156,7 +211,6 @@ class DiffractometerGUI(param.Parameterized):
 
         self.plotly_fig = go.FigureWidget(self.experiment.diffractometer.visualize_detector_position(show=False))
 
-        
         # Add the main plotly figure (top left, spanning multiple rows and columns)
         self.layout[0, 0:3] = pn.pane.Plotly(
             self.plotly_fig, 
@@ -182,93 +236,83 @@ class DiffractometerGUI(param.Parameterized):
             self.mpl_q_vectors_z,
             height=300,             # Fixed height for the plotly component
             sizing_mode='stretch_width')
-
-
+        
+        # Add scan results plot
+        self.layout[2, 0:3] = pn.pane.Plotly(
+            self.scan_fig,
+            height=300,
+            sizing_mode='stretch_width'
+        )
+        
+    def get_roi_intensity(self, det_image):
+        """Calculate the summed intensity in the selected ROI"""
+        # Get the detector image data
+        image = det_image.apply_effects().image
+        
+        # Ensure ROI is within bounds
+        x_min = max(0, min(self.roi_x_min, image.shape[0]-1))
+        x_max = max(0, min(self.roi_x_max, image.shape[0]-1))
+        z_min = max(0, min(self.roi_z_min, image.shape[1]-1))
+        z_max = max(0, min(self.roi_z_max, image.shape[1]-1))
+        
+        # Sum the intensity in the ROI
+        roi_sum = np.sum(image[x_min:x_max+1, z_min:z_max+1]) / det_image.ADU_per_photon
+        return roi_sum
     
-    # def create_parameter_controls(self):
-    #     # Create a list to hold all parameter rows
-    #     param_rows = []
+    @param.depends('run_scan_button', watch=True)
+    def run_scan(self):
+        """Run a parameter scan and plot the results"""
+        # Prepare arrays for the scan
+        param_values = np.linspace(self.scan_min, self.scan_max, self.scan_steps).astype(np.float32)
+        intensities = []
         
-    #     # Define the parameters and their initial step sizes
-    #     parameters = [
-    #         ('distance', 'Distance', 10.0),
-    #         ('delta', 'Delta', 0.1),
-    #         ('nu', 'Nu', 0.1),
-    #         ('phi', 'Phi', 0.1),
-    #         ('chi', 'Chi', 0.1),
-    #         ('eta', 'Eta', 0.1),
-    #         ('mu', 'Mu', 0.1),
-    #         ('dt', 'Dt', 1.0),
-    #     ]
+        # Store original parameter value
+        orig_value = getattr(self, self.scan_param)
         
-    #     # Create a control row for each parameter
-    #     for param_name, label, default_step in parameters:
-    #         # Get current value from the parameter
-    #         current_value = getattr(self, param_name)
-            
-    #         # Create a row for this parameter
-    #         param_row = pn.Row()
+        # Perform the scan
+        for value in param_values:
+            print(f"Scanning {self.scan_param} = {value}")
 
-    #         param_slider_widget = pn.widgets.FloatSlider(
-    #             name=label,
-    #             value=current_value,
-    #             step=default_step,
-    #             width=50,
-    #             height=45,
-    #         )
-
-    #         param_slider_widget.param.watch(
-    #             lambda event, widget=param_slider_widget: setattr(widget, param_name, event.new),
-    #             'value'
-    #         )
+            # Update the parameter
+            setattr(self, self.scan_param, value)
             
-    #         # Create input widget with current value
-    #         input_widget = pn.widgets.FloatInput(
-    #             name=label,
-    #             value=current_value,
-    #             step=default_step,
-    #             height=45,
-    #         )
+            # Update the diffractometer
+            self._update_diffractometer()
             
-    #         # Create step size input widget
-    #         step_widget = pn.widgets.FloatInput(
-    #             name=f"Δ {label}",
-    #             value=default_step,
-    #             step=default_step/10,  # Step for the step input is 1/10 of default
-    #             width=50,  # Make it smaller than the main input
-    #             height=45,
-    #         )
-            
-    #         # When step size changes, update the main input's step size
-    #         step_widget.param.watch(
-    #             lambda event, widget=input_widget: setattr(widget, 'step', event.new),
-    #             'value'
-    #         )
-            
-    #         # Link the widget to the parameter with rounding
-    #         def update_param(event, pname=param_name):
-    #             # Round to 6 decimal places to avoid floating point issues
-    #             rounded_value = round(event.new, 6)
-    #             setattr(self, pname, rounded_value)
-            
-    #         input_widget.param.watch(update_param, 'value')
-            
-    #         # When parameter changes, update widget
-    #         def update_widget(event, widget=input_widget):
-    #             # Round to 6 decimal places to avoid floating point issues
-    #             rounded_value = round(event.new, 6)
-    #             setattr(widget, 'value', rounded_value)
-            
-    #         self.param.watch(update_widget, param_name)
-            
-    #         # Add widgets to the row
-    #         param_row.append(param_slider_widget)
-    #         param_row.append(input_widget)
-    #         param_row.append(step_widget)
-    #         param_rows.append(param_row)
+            # Get detector image and calculate ROI intensity
+            det_image = self.experiment.get_detector_image(exposure_time=self.dt)
+            intensity = self.get_roi_intensity(det_image)
+            intensities.append(intensity)
         
-    #     # Stack all parameter rows into a column
-    #     return pn.Column(*param_rows)
+        # Restore original parameter value
+        setattr(self, self.scan_param, orig_value)
+        self._update_diffractometer()
+        
+        # Store scan results
+        self.scan_values = param_values.tolist()
+        self.scan_intensities = intensities
+        
+        # Update the plot
+        self.scan_fig = go.Figure()
+        self.scan_fig.add_trace(go.Scatter(
+            x=param_values,
+            y=intensities,
+            mode='lines+markers',
+            name='ROI Intensity'
+        ))
+        
+        self.scan_fig.update_layout(
+            title=f"Scan Results: Intensity vs {self.scan_param}",
+            xaxis_title=f"{self.scan_param} Value",
+            yaxis_title="Intensity (a.u.)",
+            height=300
+        )
+        
+        # Also update the main plots
+        self.update_plots()
+
+        self.latest_scan_values = param_values
+        self.latest_scan_intensities = intensities
 
     def create_parameter_controls(self):
         """Create parameter controls with sliders, inputs, and step widgets in rows"""
@@ -276,7 +320,7 @@ class DiffractometerGUI(param.Parameterized):
         
         # Define the parameters and their initial step sizes
         parameters = [
-            ('distance', 'Distance', 10.0, (100, 500)),
+            ('distance', 'Distance', 10.0, (100, 1000)),
             ('delta', 'Delta', 0.1, (-180, 180)),
             ('nu', 'Nu', 0.1, (-180, 180)),
             ('phi', 'Phi', 0.1, (-180, 180)),
@@ -387,60 +431,114 @@ class DiffractometerGUI(param.Parameterized):
         )
     
     def create_scan_widgets(self):
+        # ROI X Min widget with proper linking
+        roi_x_min_input = pn.widgets.IntInput(
+            name='ROI X Min',
+            value=self.roi_x_min,
+            step=1,
+        )
+        roi_x_min_input.link(self, bidirectional=True, value='roi_x_min')
         
+        # ROI X Max widget with proper linking
+        roi_x_max_input = pn.widgets.IntInput(
+            name='ROI X Max',
+            value=self.roi_x_max,
+            step=1,
+        )
+        roi_x_max_input.link(self, bidirectional=True, value='roi_x_max')
+        
+        # ROI Z Min widget with proper linking
+        roi_z_min_input = pn.widgets.IntInput(
+            name='ROI Z Min',
+            value=self.roi_z_min,
+            step=1,
+        )
+        roi_z_min_input.link(self, bidirectional=True, value='roi_z_min')
+        
+        # ROI Z Max widget with proper linking
+        roi_z_max_input = pn.widgets.IntInput(
+            name='ROI Z Max',
+            value=self.roi_z_max,
+            step=1,
+        )
+        roi_z_max_input.link(self, bidirectional=True, value='roi_z_max')
+        
+        # Scan Parameter widget with proper linking
+        scan_param_input = pn.widgets.Select(
+            name='Scan Parameter',
+            options=['delta', 'nu', 'phi', 'chi', 'eta', 'mu', 'distance'],
+            value=self.scan_param
+        )
+        scan_param_input.link(self, bidirectional=True, value='scan_param')
+        
+        # Scan Steps widget with proper linking
+        scan_steps_input = pn.widgets.IntInput(
+            name='Scan Steps',
+            value=self.scan_steps,
+            step=1,
+        )
+        scan_steps_input.link(self, bidirectional=True, value='scan_steps')
+        
+        # Scan Min widget with proper linking
+        scan_min_input = pn.widgets.FloatInput(
+            name='Scan Min',
+            value=self.scan_min,
+            step=0.1,
+        )
+        scan_min_input.link(self, bidirectional=True, value='scan_min')
+        
+        # Scan Max widget with proper linking
+        scan_max_input = pn.widgets.FloatInput(
+            name='Scan Max',
+            value=self.scan_max,
+            step=0.1,
+        )
+        scan_max_input.link(self, bidirectional=True, value='scan_max')
+        
+        # Create rows as in the original code
         scan_widget_row1 = pn.Row(
-            pn.widgets.FloatInput(
-                name='ROI X Min',
-                value=self.roi_x_min,
-                step=1,
-            ),
-            pn.widgets.FloatInput(
-                name='ROI X Max',
-                value=self.roi_x_max,
-                step=1,
-            )
+            roi_x_min_input,
+            roi_x_max_input
         )
         scan_widget_row2 = pn.Row(
-            pn.widgets.FloatInput(
-                name='ROI Z Min',
-                value=self.roi_z_min,
-                step=1,
-            ),
-            pn.widgets.FloatInput(
-                name='ROI Z Max',
-                value=self.roi_z_max,
-                step=1,
-            )
+            roi_z_min_input,
+            roi_z_max_input
         )
         scan_widget_row3 = pn.Row(
-            pn.widgets.Select(
-                name='Scan Parameter',
-                options=['delta', 'nu', 'phi', 'chi', 'eta', 'mu', 'distance'],
-                value='delta'
-            ),
-            pn.widgets.FloatInput(
-                name='Scan Steps',
-                value=self.scan_steps,
-                step=1,
-            )
+            scan_param_input,
+            scan_steps_input
         )
         scan_widget_row4 = pn.Row(
-            pn.widgets.FloatInput(
-                name='Scan Min',
-                value=self.scan_min,
-                step=1,
-            ),
-            pn.widgets.FloatInput(
-                name='Scan Max',
-                value=self.scan_max,
-                step=1,
-            ),
+            scan_min_input,
+            scan_max_input
         )
-        scan_widget_row5 = pn.Row(
-            pn.widgets.Button(name='Run Scan', button_type='primary')
+        
+        # Create update button
+        run_scan_button = pn.widgets.Button(
+            name='Run Scan',
+            button_type='primary',
+            width=120,
+            height=30,
+            margin=(5, 0, 0, 80)  # Add left margin to align with controls
         )
+        run_scan_button.on_click(lambda event: self.param.trigger('run_scan_button'))
 
-        scan_widgets = pn.Column(scan_widget_row1, scan_widget_row2, scan_widget_row3, scan_widget_row4, scan_widget_row5)
+        scan_widget_row5 = pn.Row(run_scan_button)
+
+        # Add section headers and create the column layout
+        scan_widgets = pn.Column(
+            pn.pane.Markdown("## ROI Selection", margin=(0, 0, 5, 0)),
+            scan_widget_row1, 
+            scan_widget_row2,
+            pn.pane.Markdown("## Parameter Scan", margin=(10, 0, 5, 0)), 
+            scan_widget_row3, 
+            scan_widget_row4, 
+            scan_widget_row5,
+            # height=300,
+            # max_height=300,
+            sizing_mode='stretch_both',
+            # scroll=True
+        )
         return scan_widgets
     
     def view(self):
@@ -474,6 +572,12 @@ class DiffractometerGUI(param.Parameterized):
         parameter_controls = self.create_parameter_controls()
         self.layout[1, 3] = parameter_controls
 
+        # Add scan results plot
+        self.layout[2, 0:3] = pn.pane.Plotly(
+            self.scan_fig,
+            height=300,
+            sizing_mode='stretch_width'
+        )
         self.layout[2, 3] = scan_widgets
         
         return self.layout
@@ -481,7 +585,12 @@ class DiffractometerGUI(param.Parameterized):
 # Main app function
 def create_app():
     # Create the GUI instance
-    gui = DiffractometerGUI()
+    if args.config:
+        # If a config file is provided, pass it to the GUI
+        gui = DiffractometerGUI(config_path=args.config)
+    else:
+        # Otherwise, create the GUI with default parameters
+        gui = DiffractometerGUI()
     
     # Create the Panel app with a title
     app = pn.template.MaterialTemplate(

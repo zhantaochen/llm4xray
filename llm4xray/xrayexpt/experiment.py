@@ -17,9 +17,9 @@ class XrayExperiment:
         }
         self._default_diffractometer_params = {
             'npix_x': 128,
-            'npix_y': 128,
+            'npix_z': 128,
             'size_x': 100.0, # mm
-            'size_y': 100.0, # mm
+            'size_z': 100.0, # mm
         }
         self._default_sample_params = {
             'structure': None,

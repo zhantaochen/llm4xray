@@ -31,7 +31,7 @@ class DiffractometerStatus:
             [0.0, torch.cos(nu), -torch.sin(nu)],
             [0.0, torch.sin(nu),  torch.cos(nu)]
         ])
-        return R_nu
+        return R_nu.float()
     
     @property
     def R_delta(self):
@@ -41,7 +41,7 @@ class DiffractometerStatus:
             [-torch.sin(delta), torch.cos(delta), 0.0],
             [0.0, 0.0, 1.0]
         ])
-        return R_delta
+        return R_delta.float()
 
     
     @property
@@ -56,7 +56,7 @@ class DiffractometerStatus:
             [-torch.sin(phi), torch.cos(phi), 0.0],
             [0.0, 0.0, 1.0]
         ])
-        return R_phi
+        return R_phi.float()
     
     @property
     def R_chi(self):
@@ -66,7 +66,7 @@ class DiffractometerStatus:
             [0.0, 1.0, 0.0],
             [-torch.sin(chi), 0.0, torch.cos(chi)]
         ])
-        return R_chi
+        return R_chi.float()
     
     @property
     def R_eta(self):
@@ -76,7 +76,7 @@ class DiffractometerStatus:
             [-torch.sin(eta), torch.cos(eta), 0.0],
             [0.0, 0.0, 1.0]
         ])
-        return R_eta
+        return R_eta.float()
     
     @property
     def R_mu(self):
@@ -86,7 +86,7 @@ class DiffractometerStatus:
             [0.0, torch.cos(mu), -torch.sin(mu)],
             [0.0, torch.sin(mu),  torch.cos(mu)]
         ])
-        return R_mu
+        return R_mu.float()
     
     @property
     def R_sample(self):
@@ -99,9 +99,9 @@ class DiffractometerStatus:
 @dataclass
 class Detector:
     npix_x: int = 128
-    npix_y: int = 128
+    npix_z: int = 128
     size_x: float = 100.0
-    size_y: float = 100.0
+    size_z: float = 100.0
 
 class Diffractometer(torch.nn.Module):
     def __init__(self, detector_params, wavelength=1.0):
@@ -113,10 +113,10 @@ class Diffractometer(torch.nn.Module):
         self.detector_params = detector_params
         
         npix_x = detector_params.get('npix_x', 128) # number of horizontal pixels
-        npix_y = detector_params.get('npix_y', 128) # number of vertical pixels
+        npix_z = detector_params.get('npix_z', 128) # number of vertical pixels
         size_x = detector_params.get('size_x', 100.0) # mm
-        size_y = detector_params.get('size_y', 100.0) # mm
-        self.detector = Detector(npix_x=npix_x, npix_y=npix_y, size_x=size_x, size_y=size_y)
+        size_z = detector_params.get('size_z', 100.0) # mm
+        self.detector = Detector(npix_x=npix_x, npix_z=npix_z, size_x=size_x, size_z=size_z)
         self.set_pixel_real_positions()
 
         distance = detector_params.get('distance', 400.0) # mm
@@ -141,8 +141,8 @@ class Diffractometer(torch.nn.Module):
     def __repr__(self):
         info = (
             f"Detector Parameters:\n"
-            f"  Number of Pixels: {self.detector.npix_x} x {self.detector.npix_y}\n"
-            f"  Size: {self.detector.size_x} mm x {self.detector.size_y} mm\n"
+            f"  Number of Pixels: {self.detector.npix_x} x {self.detector.npix_z}\n"
+            f"  Size: {self.detector.size_x} mm x {self.detector.size_z} mm\n"
             f"  Beam Stop: radius = {self.beam_stop_radius} mm, distance = {self.beam_stop_distance} mm\n"
             f"  Distance: {self.distance} mm\n"
             f"  Angles: delta = {self.delta:7.3f} deg, nu  = {self.nu:7.3f} deg\n"
@@ -195,7 +195,7 @@ class Diffractometer(torch.nn.Module):
 
     def set_pixel_real_positions(self, ):
         pos_x = (self.detector.size_x / self.detector.npix_x) * (torch.arange(self.detector.npix_x) - self.detector.npix_x / 2 + 0.5)
-        pos_y = (self.detector.size_y / self.detector.npix_y) * (torch.arange(self.detector.npix_y) - self.detector.npix_y / 2 + 0.5)
+        pos_y = (self.detector.size_z / self.detector.npix_z) * (torch.arange(self.detector.npix_z) - self.detector.npix_z / 2 + 0.5)
         self.register_buffer('r_2d', torch.stack(torch.meshgrid(pos_x, pos_y, indexing='ij'), dim=-1))
         self.register_buffer('r_3d', torch.stack(
             [self.r_2d[...,0], torch.zeros_like(self.r_2d[...,0]), self.r_2d[...,1]],
@@ -208,7 +208,7 @@ class Diffractometer(torch.nn.Module):
         self.beam_stop_mask = beam_stop_mask
 
     def update(self, ):
-
+        
         self.cur_detector_direction = torch.matmul(torch.matmul(self.diff_status.R_nu, self.diff_status.R_delta), self.ki_direction)
         self.cur_detector_position  = self.cur_detector_direction * self.diff_status.distance
 
