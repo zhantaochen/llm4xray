@@ -30,10 +30,6 @@ def visualize_detector_position(pos_3d, detector_center_pos, detector_orientatio
 
     # Set plot title and axis labels
     fig.update_layout(
-        title=dict(
-            text='Diffractometer',
-            font=dict(size=14)
-        ),
         scene=dict(
             xaxis_title='X',
             yaxis_title='Y',

@@ -108,7 +108,7 @@ class Diffractometer(torch.nn.Module):
         super().__init__()
         
         self.register_buffer('ki_direction', torch.tensor([0.0, 1.0, 0.0]))
-        self.wavelength = wavelength
+        self._wavelength = wavelength
 
         self.detector_params = detector_params
         
@@ -140,16 +140,25 @@ class Diffractometer(torch.nn.Module):
 
     def __repr__(self):
         info = (
-            f"Detector Parameters:\n"
+            f"Diffractometer:\n"
             f"  Number of Pixels: {self.detector.npix_x} x {self.detector.npix_z}\n"
             f"  Size: {self.detector.size_x} mm x {self.detector.size_z} mm\n"
             f"  Beam Stop: radius = {self.beam_stop_radius} mm, distance = {self.beam_stop_distance} mm\n"
-            f"  Distance: {self.distance} mm\n"
-            f"  Angles: delta = {self.delta:7.3f} deg, nu  = {self.nu:7.3f} deg\n"
-            f"          phi   = {self.phi:7.3f} deg, chi = {self.chi:7.3f} deg\n"
-            f"          eta   = {self.eta:7.3f} deg, mu  = {self.mu:7.3f} deg\n"
+            f"  Distance: {self.diff_status.distance} mm\n"
+            f"  Angles: delta = {self.diff_status.delta:7.3f} deg, nu  = {self.diff_status.nu:7.3f} deg\n"
+            f"          phi   = {self.diff_status.phi:7.3f} deg, chi = {self.diff_status.chi:7.3f} deg\n"
+            f"          eta   = {self.diff_status.eta:7.3f} deg, mu  = {self.diff_status.mu:7.3f} deg\n"
         )
         return info
+
+    @property
+    def wavelength(self):
+        return self._wavelength
+    
+    @wavelength.setter
+    def wavelength(self, value):
+        self._wavelength = value
+        self.update()
     
     def update_diff_status(self, **kwargs):
         """
@@ -181,17 +190,18 @@ class Diffractometer(torch.nn.Module):
                 raise ValueError(f"Invalid attribute: {attr}. Valid attributes are: {valid_attrs}")
         self.update()
     
-    def status_dict(self):
-        status = {
-            'distance': self.distance,
-            'delta': self.delta,
-            'nu': self.nu,
-            'phi': self.phi,
-            'chi': self.chi,
-            'eta': self.eta,
-            'mu': self.mu
-        }
-        return status
+    def get_current_diffractometer_status(self):
+        info = (
+            f"Diffractometer:\n"
+            f"  Number of Pixels: {self.detector.npix_x} x {self.detector.npix_z}\n"
+            f"  Size: {self.detector.size_x} mm x {self.detector.size_z} mm\n"
+            f"  Beam Stop: radius = {self.beam_stop_radius} mm, distance = {self.beam_stop_distance} mm\n"
+            f"  Distance: {self.diff_status.distance} mm\n"
+            f"  Angles: delta = {self.diff_status.delta:7.3f} deg, nu  = {self.diff_status.nu:7.3f} deg\n"
+            f"          phi   = {self.diff_status.phi:7.3f} deg, chi = {self.diff_status.chi:7.3f} deg\n"
+            f"          eta   = {self.diff_status.eta:7.3f} deg, mu  = {self.diff_status.mu:7.3f} deg\n"
+        )
+        return info
 
     def set_pixel_real_positions(self, ):
         pos_x = (self.detector.size_x / self.detector.npix_x) * (torch.arange(self.detector.npix_x) - self.detector.npix_x / 2 + 0.5)

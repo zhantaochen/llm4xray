@@ -11,7 +11,8 @@ class XrayExperiment:
     
     def __init__(self, beam_params: dict=None, diffractometer_params: dict=None, sample_params: dict=None):
         self._default_beam_params = {
-            'wavelength': 1.0, # Angstrom
+            'energy': 1.0, # keV
+            'wavelength': None, # Angstrom
             'flux': 1e9, # photons/s
             'size': 0.2, # mm of FWHM
         }
@@ -43,6 +44,7 @@ class XrayExperiment:
     
     def _setup_beam(self):
         self.beam = Beam(
+            energy=self.beam_params['energy'],
             wavelength=self.beam_params['wavelength'],
             size=self.beam_params['size'],
             flux=self.beam_params['flux'],
@@ -51,7 +53,7 @@ class XrayExperiment:
     def _setup_diffractometer(self):
         self.diffractometer = Diffractometer(
             detector_params=self.diffractometer_params,
-            wavelength=self.beam_params['wavelength'],
+            wavelength=self.beam.wavelength,
         )
     
     def _setup_sample(self):

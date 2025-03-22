@@ -17,6 +17,7 @@ root_dir = Path(__file__).parent.parent.parent
 sys.path.append(str(root_dir))
 
 from llm4xray.xrayexpt.experiment import XrayExperiment
+from llm4xray.xrayexpt.gui_utils import fit_curve_func, gaussian, lorentzian
 
 from omegaconf import OmegaConf
 import argparse
@@ -42,6 +43,8 @@ class DiffractometerGUI(param.Parameterized):
     eta = param.Number(0.0, bounds=(-180, 180), step=0.1, doc="Eta angle (degrees)")
     mu = param.Number(0.0, bounds=(-180, 180), step=0.1, doc="Mu angle (degrees)")
     dt = param.Number(1.0, bounds=(0.01, 60.0), step=0.1, doc="Exposure time (s)")
+
+    energy = param.Number(7.709, bounds=(1.0, 100.0), step=0.1, doc="X-ray energy (keV)")
     
     # ROI parameters
     roi_x_min = param.Integer(0, bounds=(0, 100), step=1, doc="ROI X minimum")
@@ -57,8 +60,10 @@ class DiffractometerGUI(param.Parameterized):
     scan_steps = param.Integer(20, bounds=(2, 1000), doc="Number of scan steps")
     
     # Buttons
-    update_button = param.Action(lambda x: x.param.trigger('update_button'), doc="Run Simulation")
+    update_button = param.Action(lambda x: x.param.trigger('update_button'), doc="Take Measurement")
     run_scan_button = param.Action(lambda x: x.param.trigger('run_scan_button'), doc="Run Scan")
+    fit_scan_button = param.Action(lambda x: x.param.trigger('fit_scan_button'), doc="Fit Scan")
+    fit_scan_type   = param.Selector(objects=['gaussian', 'lorentzian'], default='gaussian', doc="Fit curve type")
     
     def __init__(self, config_path=None, **params):
         super().__init__(**params)
@@ -121,17 +126,19 @@ class DiffractometerGUI(param.Parameterized):
         
         self.scan_fig = go.Figure()
         self.scan_fig.update_layout(
-            title="Scan Results: Intensity vs Parameter",
             xaxis_title="Parameter Value",
             yaxis_title="Intensity (a.u.)",
-            height=300
+            height=300,
+            showlegend=False
         )
 
         # Initial dummy data
         self.update_plots()
 
-    def _update_diffractometer(self):
+    def _update_experiment(self):
         """Update the diffractometer with current parameter values"""
+        self.experiment.beam.energy = self.energy
+        self.experiment.diffractometer.wavelength = self.experiment.beam.wavelength
         self.experiment.diffractometer.update_diff_status(
             distance=self.distance,
             delta=self.delta,
@@ -141,12 +148,13 @@ class DiffractometerGUI(param.Parameterized):
             eta=self.eta,
             mu=self.mu
         )
+
     
     @param.depends('update_button', watch=True)
     def update_plots(self):
         """Update all plots with current simulation results"""
         # Update the diffractometer parameters
-        self._update_diffractometer()
+        self._update_experiment()
 
         self.ax1.clear()
         self.ax1.contourf(self.experiment.diffractometer.cur_q_vectors_sample[..., 0], 
@@ -212,7 +220,7 @@ class DiffractometerGUI(param.Parameterized):
         self.plotly_fig = go.FigureWidget(self.experiment.diffractometer.visualize_detector_position(show=False))
 
         # Add the main plotly figure (top left, spanning multiple rows and columns)
-        self.layout[0, 0:3] = pn.pane.Plotly(
+        self.layout[0, 0:2] = pn.pane.Plotly(
             self.plotly_fig, 
             height=500,             # Fixed height for the plotly component
             # sizing_mode='stretch_width'
@@ -277,7 +285,7 @@ class DiffractometerGUI(param.Parameterized):
             setattr(self, self.scan_param, value)
             
             # Update the diffractometer
-            self._update_diffractometer()
+            self._update_experiment()
             
             # Get detector image and calculate ROI intensity
             det_image = self.experiment.get_detector_image(exposure_time=self.dt)
@@ -286,7 +294,7 @@ class DiffractometerGUI(param.Parameterized):
         
         # Restore original parameter value
         setattr(self, self.scan_param, orig_value)
-        self._update_diffractometer()
+        self._update_experiment()
         
         # Store scan results
         self.scan_values = param_values.tolist()
@@ -302,10 +310,10 @@ class DiffractometerGUI(param.Parameterized):
         ))
         
         self.scan_fig.update_layout(
-            title=f"Scan Results: Intensity vs {self.scan_param}",
             xaxis_title=f"{self.scan_param} Value",
             yaxis_title="Intensity (a.u.)",
-            height=300
+            height=300,
+            showlegend=False
         )
         
         # Also update the main plots
@@ -313,6 +321,36 @@ class DiffractometerGUI(param.Parameterized):
 
         self.latest_scan_values = param_values
         self.latest_scan_intensities = intensities
+
+    @param.depends('fit_scan_button', watch=True)
+    def fit_scan(self):
+        """Fit the scan results with a Gaussian or Lorentzian curve"""
+        # Fit the scan results
+        popt = fit_curve_func(self.latest_scan_values, self.latest_scan_intensities, 
+                              curve_type=self.fit_scan_type)
+        self.fit_params = popt
+        # Update the plot with the fitted curve
+        fit_values = np.linspace(self.scan_min, self.scan_max, 100)
+        if self.fit_scan_type == 'gaussian':
+            fit_curve = gaussian(fit_values, **popt)
+        elif self.fit_scan_type == 'lorentzian':
+            fit_curve = lorentzian(fit_values, **popt)
+        
+        # Update the plot
+        self.scan_fig.add_trace(go.Scatter(
+            x=fit_values,
+            y=fit_curve,
+            mode='lines',
+            name='Fit Curve'
+        ))
+        
+        # Update the plot layout
+        self.scan_fig.update_layout(
+            xaxis_title=f"{self.scan_param} Value",
+            yaxis_title="Intensity (a.u.)",
+            height=300,
+            showlegend=False
+        )
 
     def create_parameter_controls(self):
         """Create parameter controls with sliders, inputs, and step widgets in rows"""
@@ -410,19 +448,62 @@ class DiffractometerGUI(param.Parameterized):
         
         # Create update button
         update_button = pn.widgets.Button(
-            name='Run Simulation',
+            name='Measure',
             button_type='primary',
             width=120,
             height=30,
             margin=(5, 0, 0, 80)  # Add left margin to align with controls
         )
         update_button.on_click(lambda event: self.param.trigger('update_button'))
+
+        # Create a button to copy diffractometer status
+        copy_status_button = pn.widgets.Button(
+            name='Copy Status',
+            button_type='primary',
+            width=120,
+            height=30,
+            margin=(5, 0, 0, 80)  # Add left margin to align with controls
+        )
+
+        def copy_status(event):
+            """Copy the current diffractometer status to the clipboard."""
+            try:
+                status = self.experiment.diffractometer.get_current_diffractometer_status()
+                print(status)
+                
+                # Option 1: Use pyperclip if installed
+                try:
+                    import pyperclip
+                    pyperclip.copy(status)
+                    pn.state.notifications.success("Diffractometer status copied to clipboard!")
+                except ImportError:
+                    # Option 2: Create a temporary text input widget to copy from
+                    temp_input = pn.widgets.TextInput(value=status, visible=False)
+                    # Add it to the layout temporarily
+                    current_panel = pn.state.curdoc.roots[0]
+                    current_panel.append(temp_input)
+                    
+                    # Use Panel's built-in copy-to-clipboard functionality on a widget
+                    temp_input.copy_to_clipboard()
+                    
+                    # Remove the temporary widget
+                    current_panel.remove(temp_input)
+                    
+                    pn.state.notifications.success("Diffractometer status copied to clipboard!")
+            except Exception as e:
+                print(f"Error copying to clipboard: {e}")
+                pn.state.notifications.error("Failed to copy status to clipboard")
+
+        copy_status_button.on_click(copy_status)
+
+        button_row = pn.Row(update_button, copy_status_button, margin=(5, 0, 0, 80))
         
         # Stack all parameter rows and add button
         return pn.Column(
             pn.pane.Markdown("## Diffractometer Controls", margin=(0, 0, 10, 0)),
             *param_rows,
-            update_button,
+            # update_button,
+            button_row,
             margin=(5, 5),
             # height=350,
             # max_height=350,
@@ -523,8 +604,92 @@ class DiffractometerGUI(param.Parameterized):
         )
         run_scan_button.on_click(lambda event: self.param.trigger('run_scan_button'))
 
-        scan_widget_row5 = pn.Row(run_scan_button)
+        fit_scan_button = pn.widgets.Button(
+            name='Fit Scan',
+            button_type='primary',
+            width=120,
+            height=30,
+            margin=(5, 0, 0, 80)  # Add left margin to align with controls
+        )
+        fit_scan_button.on_click(lambda event: self.param.trigger('fit_scan_button'))
 
+        fit_scan_type_input = pn.widgets.Select(
+            name='Fit Type',
+            options=['gaussian', 'lorentzian'],
+            value='gaussian'
+        )
+        fit_scan_type_input.link(self, bidirectional=True, value='fit_scan_type')
+
+        set_max_button = pn.widgets.Button(
+            name='Set Max',
+            button_type='primary',
+            width=120,
+            height=30,
+            margin=(5, 0, 0, 80)  # Add left margin to align with controls
+        )
+
+        def set_max_peak(event):
+            """Set the scanned parameter to the peak of the fitted curve."""
+            try:
+                if hasattr(self, 'fit_params'):
+                    if self.fit_scan_type == 'gaussian':
+                        peak = self.fit_params['x0']
+                    elif self.fit_scan_type == 'lorentzian':
+                        peak = self.fit_params['x0']
+                    setattr(self, self.scan_param, peak)
+                    self.param.trigger('update_button')
+                else:
+                    # If no fit has been performed, fit the scan
+                    self.param.trigger('fit_scan_button')
+                    set_max_peak(event)
+            except Exception as e:
+                print(f"An error occurred while setting the max peak: {e}")
+            
+        set_max_button.on_click(set_max_peak)
+
+        
+        # Create a button to copy diffractometer status
+        copy_scan_data_button = pn.widgets.Button(
+            name='Copy Scan Data',
+            button_type='primary',
+            width=120,
+            height=30,
+            margin=(5, 0, 0, 80)  # Add left margin to align with controls
+        )
+
+        def copy_scan_data(event):
+            """Copy the current diffractometer status to the clipboard."""
+            try:
+                status = "value,    intensity\n"
+                for val, inten in zip(self.latest_scan_values, self.latest_scan_intensities):
+                    status += f"{val:10.4f},    {inten:10.4f}\n"
+                # Option 1: Use pyperclip if installed
+                try:
+                    import pyperclip
+                    pyperclip.copy(status)
+                    pn.state.notifications.success("Diffractometer status copied to clipboard!")
+                except ImportError:
+                    # Option 2: Create a temporary text input widget to copy from
+                    temp_input = pn.widgets.TextInput(value=status, visible=False)
+                    # Add it to the layout temporarily
+                    current_panel = pn.state.curdoc.roots[0]
+                    current_panel.append(temp_input)
+                    
+                    # Use Panel's built-in copy-to-clipboard functionality on a widget
+                    temp_input.copy_to_clipboard()
+                    
+                    # Remove the temporary widget
+                    current_panel.remove(temp_input)
+                    
+                    pn.state.notifications.success("Diffractometer status copied to clipboard!")
+            except Exception as e:
+                print(f"Error copying to clipboard: {e}")
+                pn.state.notifications.error("Failed to copy status to clipboard")
+
+        copy_scan_data_button.on_click(copy_scan_data)
+
+        scan_widget_row5 = pn.Row(fit_scan_type_input)
+        scan_widget_row6 = pn.Row(run_scan_button, fit_scan_button, set_max_button, copy_scan_data_button)
         # Add section headers and create the column layout
         scan_widgets = pn.Column(
             pn.pane.Markdown("## ROI Selection", margin=(0, 0, 5, 0)),
@@ -534,6 +699,7 @@ class DiffractometerGUI(param.Parameterized):
             scan_widget_row3, 
             scan_widget_row4, 
             scan_widget_row5,
+            scan_widget_row6,
             # height=300,
             # max_height=300,
             sizing_mode='stretch_both',
@@ -541,17 +707,35 @@ class DiffractometerGUI(param.Parameterized):
         )
         return scan_widgets
     
+    def create_beam_controls(self):
+        # Create input widgets for beam energy
+        energy_input = pn.widgets.FloatInput(
+            name='Energy (keV)',
+            value=self.energy,
+            step=0.1,
+        )
+        energy_input.link(self, bidirectional=True, value='energy')
+        beam_widgets = pn.Column(
+            pn.pane.Markdown("## Beam Controls", margin=(0, 0, 5, 0)),
+            energy_input,
+            margin=(5, 5),
+            sizing_mode='stretch_both',
+        )
+        return beam_widgets
+        
     def view(self):
         """Create the Panel layout for the GUI"""
         scan_widgets = self.create_scan_widgets()
-        
+        beam_widgets = self.create_beam_controls()
         
         # Add the main plotly figure (top left, spanning multiple rows and columns)
-        self.layout[0, 0:3] = pn.pane.Plotly(
+        self.layout[0, 0:2] = pn.pane.Plotly(
             self.plotly_fig, 
             height=500, 
             # sizing_mode='stretch_width'
         )
+        self.layout[0, 2] = beam_widgets
+
         self.layout[0, 3] = pn.pane.Matplotlib(
             self.mpl_diff_pattern,
             height=500,             # Fixed height for the plotly component

@@ -1,14 +1,14 @@
 name: demo_expt_Co3Sn2S2
 
 beam:
-  wavelength: 1.6083041412808354
+  energy: 7.709 # keV
   flux: 1e9
   size: 0.2 # mm of FWHM
 
 sample:
   structure: llm4xray/xrayexpt/assets/mp-19807.cif
   orientation: 'none'
-  size: [0.5, 0.5, 0.5] # mm of FWHM
+  size: [1.5, 1.5, 0.05] # mm of FWHM
 
 diffractometer:
   npix_x: 256
