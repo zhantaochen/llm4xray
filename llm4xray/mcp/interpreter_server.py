@@ -66,14 +66,14 @@ def list_functions(ctx: Context) -> str:
 
 # Tool to execute a function
 @mcp.tool()
-def execute_function(function_name: str, arguments: str, ctx: Context) -> str:
+def execute_function(function_name: str, arguments: str = "", ctx: Context = None) -> str:
     """
     Execute a function from the loaded module.
     
     Args:
         function_name: The name of the function to execute
         arguments: A string representing the arguments to pass to the function in Python syntax
-                  (e.g., '1, 2' or 'x=1, y=2' or '[1, 2, 3]')
+                  (e.g., '1, 2' or 'x=1, y=2' or '[1, 2, 3]'). Can be empty for functions with no arguments.
     """
     module_name = os.environ.get("MODULE_NAME", "custom_module")
     module_path = os.environ.get("MODULE_PATH")
