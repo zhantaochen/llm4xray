@@ -70,6 +70,9 @@ class XrayExperiment:
         self.xrd_calc_torch = TorchXRDCalculator(
             structure=self.sample.structure, wavelength=self.beam.wavelength,
         )
+
+    def mv(self, **kwargs):
+        self.diffractometer.update_diff_status(**kwargs)
         
     def get_detector_image(self, exposure_time: float=1.0):
         q_vectors_sample = self.diffractometer.cur_q_vectors_sample

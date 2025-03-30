@@ -17,5 +17,5 @@ from llm4xray.xrayexpt.experiment import XrayExperiment
 
 def create_experiment():
     """Create an X-ray experiment instance."""
-    return XrayExperiment().diffractometer.diff_status
+    return XrayExperiment()
     # return "test"

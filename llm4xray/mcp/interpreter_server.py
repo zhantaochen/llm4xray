@@ -5,11 +5,15 @@ from typing import Any, Dict, List, Optional
 import inspect
 import ast
 import argparse
+import uuid
 
 from mcp.server.fastmcp import FastMCP, Context
 
 # Create the MCP server
 mcp = FastMCP("Python Interpreter")
+
+# Global state to store user sessions and objects
+sessions = {}
 
 # Import a module from a file path
 def import_module_from_path(module_name: str, module_path: str):
@@ -64,35 +68,104 @@ def list_functions(ctx: Context) -> str:
     
     return result
 
-# Tool to execute a function
+# Tool to create a new session
 @mcp.tool()
-def execute_function(function_name: str, arguments: str = "", ctx: Context = None) -> str:
+def create_session(ctx: Context = None) -> str:
     """
-    Execute a function from the loaded module.
+    Create a new session with its own global state.
+    
+    Returns:
+        A session ID that can be used to reference this session in other calls.
+    """
+    session_id = str(uuid.uuid4())
+    sessions[session_id] = {
+        "globals": {},
+        "objects": {},
+        "current_object": None
+    }
+    
+    # Import the module into this session's globals
+    module_name = os.environ.get("MODULE_NAME", "custom_module")
+    module_path = os.environ.get("MODULE_PATH")
+    
+    print(f"Creating session {session_id} with MODULE_PATH={module_path}")
+    
+    if not module_path:
+        return f"Warning: MODULE_PATH not set. Created session {session_id} with empty environment."
+    
+    module = import_module_from_path(module_name, module_path)
+    
+    if module:
+        sessions[session_id]["globals"].update(module.__dict__)
+        return f"Created new session with ID: {session_id}"
+    else:
+        return f"Created session {session_id}, but failed to import module from {module_path}."
+
+# Tool to execute a function and store the result
+@mcp.tool()
+def execute_function(function_name: str, arguments: str = "", session_id: str = None, store_as: str = None, ctx: Context = None) -> str:
+    """
+    Execute a function from the loaded module and optionally store the result.
     
     Args:
         function_name: The name of the function to execute
         arguments: A string representing the arguments to pass to the function in Python syntax
                   (e.g., '1, 2' or 'x=1, y=2' or '[1, 2, 3]'). Can be empty for functions with no arguments.
+        session_id: The session ID to use. If not provided, a new session will be created.
+        store_as: If provided, the result will be stored with this name in the session for later use.
     """
-    module_name = os.environ.get("MODULE_NAME", "custom_module")
-    module_path = os.environ.get("MODULE_PATH")
+    # Create a new session if none provided
+    if not session_id:
+        session_id = str(uuid.uuid4())
+        sessions[session_id] = {
+            "globals": {},
+            "objects": {},
+            "current_object": None
+        }
+        print(f"Created new session {session_id}")
+    elif session_id not in sessions:
+        return f"Session {session_id} not found. Please create a new session or provide a valid session ID."
     
-    if not module_path:
-        return "MODULE_PATH environment variable not set. Please set it to the path of your Python file."
+    session = sessions[session_id]
+    print(f"Using session {session_id} with {len(session['objects'])} objects")
     
-    module = import_module_from_path(module_name, module_path)
+    # Import the module if not already in this session
+    if not session["globals"]:
+        module_name = os.environ.get("MODULE_NAME", "custom_module")
+        module_path = os.environ.get("MODULE_PATH")
+        
+        if not module_path:
+            return "MODULE_PATH environment variable not set. Please set it to the path of your Python file."
+        
+        module = import_module_from_path(module_name, module_path)
+        
+        if module:
+            session["globals"].update(module.__dict__)
+        else:
+            return f"Failed to import module from {module_path}."
     
-    if not module:
-        return f"Failed to import module from {module_path}."
+    # Look for the function in the session's globals
+    func = None
+    if function_name in session["globals"]:
+        func = session["globals"][function_name]
+        if not callable(func):
+            return f"{function_name} is not a callable function."
+    else:
+        # Try to get it from the module again
+        module_name = os.environ.get("MODULE_NAME", "custom_module")
+        module_path = os.environ.get("MODULE_PATH")
+        
+        if module_path:
+            module = import_module_from_path(module_name, module_path)
+            if module:
+                functions = get_module_functions(module)
+                if function_name in functions:
+                    func = functions[function_name]
+                    # Add it to the session's globals
+                    session["globals"][function_name] = func
     
-    functions = get_module_functions(module)
-    
-    if function_name not in functions:
-        available = ", ".join(functions.keys())
-        return f"Function '{function_name}' not found. Available functions: {available}"
-    
-    func = functions[function_name]
+    if not func:
+        return f"Function '{function_name}' not found in session {session_id}."
     
     try:
         # Parse the arguments string into actual Python objects
@@ -103,16 +176,26 @@ def execute_function(function_name: str, arguments: str = "", ctx: Context = Non
         else:
             result = func()
         
+        # Store the result if requested
+        if store_as:
+            print(f"Storing result as '{store_as}' in session {session_id}")
+            session["objects"][store_as] = result
+            session["current_object"] = store_as
+            print(f"Session {session_id} now has {len(session['objects'])} objects")
+            return f"Stored result as '{store_as}' in session {session_id}. Result: {result}"
+        
         # Convert the result to a string
-        return f"Result: {result}"
+        return f"Result in session {session_id}: {result}"
     except Exception as e:
-        return f"Error executing function: {e}"
+        import traceback
+        error_traceback = traceback.format_exc()
+        return f"Error executing function in session {session_id}: {e}\n\nTraceback:\n{error_traceback}"
 
-# Tool to execute Python code
+# Tool to execute Python code within a session
 @mcp.tool()
-def execute_code(code: str, ctx: Context) -> str:
+def execute_code(code: str, session_id: str = None, store_as: str = None, ctx: Context = None) -> str:
     """
-    Execute arbitrary Python code with access to the loaded module.
+    Execute arbitrary Python code within a session.
     
     Args:
         code: Python code to execute
@@ -120,22 +203,41 @@ def execute_code(code: str, ctx: Context) -> str:
             result = add(1,2)
             print(f"Summation result: {result}")
             ```
+        session_id: The session ID to use. If not provided, a new session will be created.
+        store_as: If provided, the last expression result will be stored with this name
+                 in the session for later use.
     """
-    module_name = os.environ.get("MODULE_NAME", "custom_module")
-    module_path = os.environ.get("MODULE_PATH")
+    # Create a new session if none provided
+    if not session_id:
+        session_id = str(uuid.uuid4())
+        sessions[session_id] = {
+            "globals": {},
+            "objects": {},
+            "current_object": None
+        }
+    elif session_id not in sessions:
+        return f"Session {session_id} not found. Please create a new session or provide a valid session ID."
     
-    if not module_path:
-        return "MODULE_PATH environment variable not set. Please set it to the path of your Python file."
+    session = sessions[session_id]
     
-    module = import_module_from_path(module_name, module_path)
+    # Import the module if not already in this session
+    if not session["globals"]:
+        module_name = os.environ.get("MODULE_NAME", "custom_module")
+        module_path = os.environ.get("MODULE_PATH")
+        
+        if not module_path:
+            return "MODULE_PATH environment variable not set. Please set it to the path of your Python file."
+        
+        module = import_module_from_path(module_name, module_path)
+        
+        if module:
+            session["globals"].update(module.__dict__)
+        else:
+            return f"Failed to import module from {module_path}."
     
-    if not module:
-        return f"Failed to import module from {module_path}."
-    
-    # Create a dictionary with the module's globals
-    globals_dict = {}
-    if module:
-        globals_dict.update(module.__dict__)
+    # Add the session objects to the globals
+    for name, obj in session["objects"].items():
+        session["globals"][name] = obj
     
     try:
         # Create a string buffer to capture print statements
@@ -144,16 +246,271 @@ def execute_code(code: str, ctx: Context) -> str:
         
         buffer = io.StringIO()
         with redirect_stdout(buffer):
-            # Execute the code
-            exec(code, globals_dict)
+            # If we need to capture the last expression value
+            if store_as is not None:
+                # Wrap the code in a function that returns the last expression value
+                code_lines = code.split('\n')
+                last_line = code_lines[-1]
+                
+                # If the last line looks like an expression (not an assignment, etc.)
+                if not (last_line.strip().startswith(('if', 'for', 'while', 'def', 'class', 'return')) or 
+                        '=' in last_line and not last_line.strip().startswith('assert')):
+                    # Replace the last line with a return statement
+                    code_lines[-1] = f"__result = {last_line}"
+                    modified_code = '\n'.join(code_lines)
+                    # Execute and get the result
+                    exec(modified_code, session["globals"])
+                    if "__result" in session["globals"]:
+                        result = session["globals"]["__result"]
+                        session["objects"][store_as] = result
+                        session["current_object"] = store_as
+                else:
+                    # Just execute the code normally
+                    exec(code, session["globals"])
+            else:
+                # Execute the code normally
+                exec(code, session["globals"])
             
         output = buffer.getvalue()
-        if output:
-            return f"Output:\n{output}"
+        
+        if store_as is not None and "__result" in session["globals"]:
+            del session["globals"]["__result"]  # Clean up
+            return f"Stored result as '{store_as}' in session {session_id}.\nOutput:\n{output if output else '(No output)'}"
+        elif store_as is not None:
+            return f"Code executed in session {session_id} but no value was stored in '{store_as}' (last line was not an expression).\nOutput:\n{output if output else '(No output)'}"
+        elif output:
+            return f"Output from session {session_id}:\n{output}"
         else:
-            return "Code executed successfully (no output)."
+            return f"Code executed successfully in session {session_id} (no output)."
     except Exception as e:
-        return f"Error executing code: {e}"
+        return f"Error executing code in session {session_id}: {e}"
+
+# Tool to call a method on a stored object
+@mcp.tool()
+def call_method(object_name: str, method_name: str, arguments: str = "", session_id: str = None, store_as: str = None, ctx: Context = None) -> str:
+    """
+    Call a method on a previously stored object.
+    
+    Args:
+        object_name: The name of the stored object
+        method_name: The method to call on the object
+        arguments: A string representing the arguments to pass to the method.
+                  - For positional args: '1, 2, "text"'
+                  - For keyword args: 'mu=20, omega=30'
+                  - For mixed: '1, 2, key="value"'
+        session_id: The session ID to use. If not provided, a new session will be created.
+        store_as: If provided, the result will be stored with this name in the session for later use.
+    """
+    # Validate session
+    if not session_id:
+        return "Session ID is required to call a method on a stored object."
+    if session_id not in sessions:
+        return f"Session {session_id} not found. Please create a new session first."
+    
+    session = sessions[session_id]
+    
+    # Check if the object exists
+    if object_name not in session["objects"]:
+        available = ", ".join(session["objects"].keys())
+        return f"Object '{object_name}' not found in session {session_id}. Available objects: {available if available else 'none'}"
+    
+    obj = session["objects"][object_name]
+    
+    # Check if the method exists
+    if not hasattr(obj, method_name):
+        methods = [name for name in dir(obj) if callable(getattr(obj, method_name)) and not name.startswith('_')]
+        return f"Method '{method_name}' not found on object '{object_name}'. Available methods: {', '.join(methods)}"
+    
+    method = getattr(obj, method_name)
+    
+    try:
+        args = []
+        kwargs = {}
+        
+        if arguments.strip():
+            # Simple approach: Execute a wrapper function that parses the arguments directly
+            code_to_execute = f"""
+def execute_with_args(**kwargs_temp):
+    # Any positional args will be in kwargs_temp['args']
+    # Any keyword args will be properly collected
+    return kwargs_temp
+result = execute_with_args({arguments})
+"""
+            local_vars = {'result': None}
+            exec(code_to_execute, {}, local_vars)
+            
+            # Get the result from our execution
+            result_dict = local_vars.get('result', {})
+            
+            # Check if 'args' is in the dict - if so, these are positional arguments
+            if 'args' in result_dict:
+                args = result_dict.pop('args')
+                if not isinstance(args, (list, tuple)):
+                    args = [args]  # Convert single value to list
+            
+            # Everything else is a keyword argument
+            kwargs = {k: v for k, v in result_dict.items()}
+            
+            print(f"Parsed arguments: args={args}, kwargs={kwargs}")
+        
+        # Call the method with the appropriate arguments
+        print(f"Calling {object_name}.{method_name} with args={args}, kwargs={kwargs}")
+        result = method(*args, **kwargs)
+        
+        # Store the result if requested
+        if store_as:
+            session["objects"][store_as] = result
+            session["current_object"] = store_as
+            return f"Stored result as '{store_as}' in session {session_id}. Result: {result}"
+        
+        # Convert the result to a string
+        return f"Result of {object_name}.{method_name}() in session {session_id}: {result}"
+    except Exception as e:
+        import traceback
+        error_traceback = traceback.format_exc()
+        return f"Error calling method {object_name}.{method_name}() in session {session_id}: {e}\n\nTraceback:\n{error_traceback}"
+
+# Tool to get object information
+@mcp.tool()
+def get_object_info(object_name: str = None, session_id: str = None, ctx: Context = None) -> str:
+    """
+    Get information about stored objects in a session.
+    
+    Args:
+        object_name: The name of the object to get information about. If not provided,
+                     lists all objects in the session.
+        session_id: The session ID to use.
+    """
+    # Validate session
+    if not session_id:
+        return "Session ID is required to get object information."
+    if session_id not in sessions:
+        return f"Session {session_id} not found. Please create a new session first."
+    
+    session = sessions[session_id]
+    
+    # List all objects if no specific object requested
+    if not object_name:
+        if not session["objects"]:
+            return f"No objects stored in session {session_id}."
+        
+        result = f"Objects in session {session_id}:\n\n"
+        for name, obj in session["objects"].items():
+            result += f"- {name}: {type(obj).__name__}\n"
+        return result
+    
+    # Check if the specific object exists
+    if object_name not in session["objects"]:
+        available = ", ".join(session["objects"].keys())
+        return f"Object '{object_name}' not found in session {session_id}. Available objects: {available if available else 'none'}"
+    
+    obj = session["objects"][object_name]
+    
+    # Get object information
+    obj_type = type(obj).__name__
+    
+    # Get methods
+    methods = [name for name in dir(obj) if callable(getattr(obj, name)) and not name.startswith('_')]
+    
+    # Get attributes
+    attrs = [name for name in dir(obj) if not callable(getattr(obj, name)) and not name.startswith('_')]
+    
+    result = f"Information for object '{object_name}' in session {session_id}:\n\n"
+    result += f"Type: {obj_type}\n\n"
+    
+    if attrs:
+        result += "Attributes:\n"
+        for attr in attrs:
+            try:
+                value = getattr(obj, attr)
+                # Truncate long values
+                value_str = str(value)
+                if len(value_str) > 100:
+                    value_str = value_str[:97] + "..."
+                result += f"- {attr}: {value_str}\n"
+            except Exception as e:
+                result += f"- {attr}: [Error accessing: {e}]\n"
+        result += "\n"
+    
+    if methods:
+        result += "Methods:\n"
+        for method in methods:
+            result += f"- {method}()\n"
+    
+    return result
+
+# Tool to list sessions
+@mcp.tool()
+def list_sessions(ctx: Context = None) -> str:
+    """
+    List all active sessions.
+    """
+    if not sessions:
+        return "No active sessions."
+    
+    result = "Active sessions:\n\n"
+    for session_id, session in sessions.items():
+        objects_count = len(session["objects"])
+        current = session["current_object"]
+        result += f"- Session ID: {session_id}\n"
+        result += f"  Objects: {objects_count}\n"
+        if objects_count > 0:
+            result += f"  Object names: {', '.join(session['objects'].keys())}\n"
+        result += f"  Current object: {current if current else 'None'}\n\n"
+    
+    return result
+
+# Tool to debug environment
+@mcp.tool()
+def debug_environment(ctx: Context = None) -> str:
+    """
+    Debug the environment variables and path settings.
+    """
+    import sys
+    
+    result = "Environment debug information:\n\n"
+    
+    # Check environment variables
+    result += "Environment Variables:\n"
+    result += f"MODULE_PATH = {os.environ.get('MODULE_PATH', 'Not set')}\n"
+    result += f"MODULE_NAME = {os.environ.get('MODULE_NAME', 'Not set')}\n\n"
+    
+    # Check Python path
+    result += "Python Path:\n"
+    for path in sys.path:
+        result += f"- {path}\n"
+    result += "\n"
+    
+    # Check if module can be imported
+    module_path = os.environ.get("MODULE_PATH")
+    if module_path:
+        try:
+            module_name = os.environ.get("MODULE_NAME", "custom_module")
+            module = import_module_from_path(module_name, module_path)
+            if module:
+                result += f"Successfully imported module from {module_path}\n"
+                result += "Available functions:\n"
+                for name, obj in inspect.getmembers(module):
+                    if inspect.isfunction(obj) and not name.startswith('_'):
+                        result += f"- {name}{inspect.signature(obj)}\n"
+            else:
+                result += f"Failed to import module from {module_path}\n"
+        except Exception as e:
+            import traceback
+            result += f"Error importing module: {e}\n"
+            result += traceback.format_exc()
+    else:
+        result += "No module path specified\n"
+    
+    # Check current working directory
+    result += f"\nCurrent working directory: {os.getcwd()}\n"
+    
+    # Check if file exists
+    if module_path:
+        result += f"File exists: {os.path.exists(module_path)}\n"
+    
+    return result
+
 
 def main():
     parser = argparse.ArgumentParser(description="Python Interpreter MCP Server")
