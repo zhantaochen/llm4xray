@@ -7,6 +7,8 @@ from llm4xray.xrayexpt.sample import Sample
 from llm4xray.xrayexpt.xrd import TorchXRDCalculator
 from llm4xray.xrayexpt.image import DetectorImage
 
+
+
 class XrayExperiment:
     
     def __init__(self, beam_params: dict=None, diffractometer_params: dict=None, sample_params: dict=None):
@@ -73,6 +75,7 @@ class XrayExperiment:
 
     def mv(self, **kwargs):
         self.diffractometer.update_diff_status(**kwargs)
+        return self.diffractometer.get_current_diffractometer_status()
         
     def get_detector_image(self, exposure_time: float=1.0):
         q_vectors_sample = self.diffractometer.cur_q_vectors_sample
@@ -101,3 +104,6 @@ class XrayExperiment:
             effects='all'
         )
         return image.get_image()
+    
+    def get_current_diffractometer_status(self):
+        return self.diffractometer.get_current_diffractometer_status()

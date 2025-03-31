@@ -1,8 +1,27 @@
 import numpy as np
 from pymatgen.core.structure import Structure, Lattice
-import os
 
-dummy_structure = Structure.from_file(os.path.join(os.path.dirname(__file__), "assets/mp-19807.cif"))
+import os
+from pathlib import Path
+
+# Get the absolute path of the current script
+script_path = Path(__file__).resolve()
+
+# Get the parent directory
+parent_dir = script_path.parent
+
+# Get the grandparent directory (parent of parent)
+grandparent_dir = script_path.parent.parent
+
+print("Current script path:", script_path)
+print("Parent directory:", parent_dir)
+print("Grandparent directory:", grandparent_dir)
+
+# Convert to absolute path if needed (though resolve() already does this)
+absolute_parent = parent_dir.absolute()
+print("Absolute parent path:", absolute_parent)
+
+dummy_structure = Structure.from_file(os.path.join(absolute_parent, "assets", "mp-19807.cif"))
 
 class Sample:
     def __init__(

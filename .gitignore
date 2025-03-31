@@ -3,3 +3,4 @@ __pycache__/
 output_images/
 *.egg-info/
 *.egg
+.env

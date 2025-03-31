@@ -60,7 +60,8 @@ def array_to_image(array_data, colormap='viridis', dpi=100):
 
 # Tool to get detector image
 @mcp.tool()
-def get_detector_image(session_id: str, object_name: str = None, method_name: str = None, arguments: str = "", colormap: str = "viridis", store_as: str = None, ctx: Context = None) -> Image:
+def get_detector_image(session_id: str, object_name: str = None, method_name: str = None, arguments: str = "", 
+                       colormap: str = "viridis", store_as: str = None, save_path: str = None, ctx: Context = None) -> Image:
     """
     Get a detector image from an experiment object and return it as an image.
     
@@ -71,6 +72,7 @@ def get_detector_image(session_id: str, object_name: str = None, method_name: st
         arguments: Optional arguments for the method
         colormap: Matplotlib colormap to use for the image
         store_as: If provided, the image will be stored with this name in the session
+        save_path: If provided, the image will be saved to this file path (e.g., "/path/to/image.png")
     """
     
     # Validate session
@@ -133,16 +135,52 @@ result = execute_with_args({arguments})
             # Check if it's a numpy array
             if hasattr(np, 'ndarray') and isinstance(image_data, np.ndarray):
                 print(f"Converting array with shape {image_data.shape} to image")
-                png_data, mime_type = array_to_image(image_data, colormap=colormap)
                 
-                if png_data:
-                    if store_as:
-                        session["objects"][store_as] = image_data
-                        print(f"Stored image data as '{store_as}' in session {session_id}")
-                    
-                    return Image(data=png_data, format="png")
+                # Create a figure with the right size
+                height, width = image_data.shape
+                figsize = (8, 8)  # Standard size for better visibility
+                
+                # Create the plot
+                fig, ax = plt.subplots(figsize=figsize)
+                im = ax.imshow(image_data, cmap=cm.get_cmap(colormap))
+                
+                # Remove axis labels and ticks for cleaner look
+                ax.set_xticks([])
+                ax.set_yticks([])
+                
+                # Save to file if requested
+                if save_path:
+                    try:
+                        # Ensure the directory exists
+                        save_dir = os.path.dirname(save_path)
+                        if save_dir and not os.path.exists(save_dir):
+                            os.makedirs(save_dir)
+                            
+                        # Save the figure
+                        fig.savefig(save_path, bbox_inches='tight', dpi=150)
+                        save_message = f"\nImage saved to: {save_path}"
+                    except Exception as save_error:
+                        save_message = f"\nFailed to save image: {save_error}"
                 else:
-                    return f"Failed to convert array to image: {mime_type}"
+                    save_message = ""
+                print(save_message)
+                
+                # Convert to PNG for returning
+                buf = io.BytesIO()
+                fig.savefig(buf, format='png', bbox_inches='tight')
+                plt.close(fig)
+                buf.seek(0)
+                
+                # Get the PNG data
+                png_data = buf.getvalue()
+                
+                # Store the raw data if requested
+                if store_as:
+                    session["objects"][store_as] = image_data
+                    print(f"Stored image data as '{store_as}' in session {session_id}")
+                
+                # Return the image with save information if applicable
+                return Image(data=png_data, format="png")
             else:
                 return f"Unsupported image data type: {type(image_data).__name__}"
         else:
@@ -151,7 +189,6 @@ result = execute_with_args({arguments})
         import traceback
         error_traceback = traceback.format_exc()
         return f"Error getting image: {e}\n\nTraceback:\n{error_traceback}"
-
 
 # # Import a module from a file path
 # def import_module_from_path(module_name: str, module_path: str):
