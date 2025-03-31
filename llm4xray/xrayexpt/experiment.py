@@ -6,6 +6,7 @@ from llm4xray.xrayexpt.diffractometer import Diffractometer
 from llm4xray.xrayexpt.sample import Sample
 from llm4xray.xrayexpt.xrd import TorchXRDCalculator
 from llm4xray.xrayexpt.image import DetectorImage
+from llm4xray.xrayexpt.roi import ROI
 
 
 
@@ -72,6 +73,10 @@ class XrayExperiment:
         self.xrd_calc_torch = TorchXRDCalculator(
             structure=self.sample.structure, wavelength=self.beam.wavelength,
         )
+        self.roi = ROI(
+            x_max=self.diffractometer_params['npix_x']-1,
+            z_max=self.diffractometer_params['npix_z']-1,
+        )
 
     def mv(self, **kwargs):
         self.diffractometer.update_diff_status(**kwargs)
@@ -91,7 +96,7 @@ class XrayExperiment:
         )
         return image
         
-    def get_detector_image_array(self, exposure_time: float=1.0):
+    def mes(self, exposure_time: float=1.0):
         q_vectors_sample = self.diffractometer.cur_q_vectors_sample
         intensity = self.xrd_calc_torch(
             q_vectors_sample, q_sigma=0.1
@@ -105,5 +110,7 @@ class XrayExperiment:
         )
         return image.get_image()
     
-    def get_current_diffractometer_status(self):
+    def wh(self):
         return self.diffractometer.get_current_diffractometer_status()
+    
+    

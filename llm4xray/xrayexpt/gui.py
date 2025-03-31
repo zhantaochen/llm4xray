@@ -48,9 +48,9 @@ class DiffractometerGUI(param.Parameterized):
     
     # ROI parameters
     roi_x_min = param.Integer(0, bounds=(0, 100), step=1, doc="ROI X minimum")
-    roi_x_max = param.Integer(100, bounds=(0, 100), step=1, doc="ROI X maximum")
+    roi_x_max = param.Integer(1, bounds=(0, 100), step=1, doc="ROI X maximum")
     roi_z_min = param.Integer(0, bounds=(0, 100), step=1, doc="ROI Z minimum")
-    roi_z_max = param.Integer(100, bounds=(0, 100), step=1, doc="ROI Z maximum")
+    roi_z_max = param.Integer(1, bounds=(0, 100), step=1, doc="ROI Z maximum")
     
     # Scan parameters
     scan_param = param.Selector(objects=['delta', 'nu', 'phi', 'chi', 'eta', 'mu', 'distance'], 
@@ -76,7 +76,7 @@ class DiffractometerGUI(param.Parameterized):
             sample_params=config.sample
         )
         self._init_params()
-        self._update_roi_bounds()
+        self._init_roi()
 
         # Initialize all the plots
         self.layout =  pn.GridSpec(
@@ -85,8 +85,17 @@ class DiffractometerGUI(param.Parameterized):
             sizing_mode='stretch_width',
         )
         self._init_plots()
+    
+    def _init_params(self):
+        self.distance = self.experiment.diffractometer.diff_status.distance
+        self.delta = self.experiment.diffractometer.diff_status.delta
+        self.nu = self.experiment.diffractometer.diff_status.nu
+        self.phi = self.experiment.diffractometer.diff_status.phi
+        self.chi = self.experiment.diffractometer.diff_status.chi
+        self.eta = self.experiment.diffractometer.diff_status.eta
+        self.mu = self.experiment.diffractometer.diff_status.mu
 
-    def _update_roi_bounds(self):
+    def _init_roi(self):
         """Update ROI parameter bounds based on detector dimensions"""
         # Get detector dimensions
         npix_x = self.experiment.diffractometer.detector.npix_x
@@ -99,17 +108,11 @@ class DiffractometerGUI(param.Parameterized):
         self.param.roi_z_max.bounds = (0, npix_z)
         
         # Also update the default values to use the full detector by default
-        self.roi_x_max = npix_x
-        self.roi_z_max = npix_z
-    
-    def _init_params(self):
-        self.distance = self.experiment.diffractometer.diff_status.distance
-        self.delta = self.experiment.diffractometer.diff_status.delta
-        self.nu = self.experiment.diffractometer.diff_status.nu
-        self.phi = self.experiment.diffractometer.diff_status.phi
-        self.chi = self.experiment.diffractometer.diff_status.chi
-        self.eta = self.experiment.diffractometer.diff_status.eta
-        self.mu = self.experiment.diffractometer.diff_status.mu
+        self.roi_x_min = npix_x // 2 - npix_x // 8
+        self.roi_z_min = npix_z // 2 - npix_z // 8
+        self.roi_x_max = npix_x // 2 + npix_x // 8
+        self.roi_z_max = npix_z // 2 + npix_z // 8
+        self._update_experiment()
 
     def _init_plots(self):
         self.plotly_fig = go.FigureWidget(self.experiment.diffractometer.visualize_detector_position(show=False))
@@ -148,6 +151,10 @@ class DiffractometerGUI(param.Parameterized):
             eta=self.eta,
             mu=self.mu
         )
+        self.experiment.roi.roi_x_min = self.roi_x_min
+        self.experiment.roi.roi_x_max = self.roi_x_max
+        self.experiment.roi.roi_z_min = self.roi_z_min
+        self.experiment.roi.roi_z_max = self.roi_z_max
 
     
     @param.depends('update_button', watch=True)

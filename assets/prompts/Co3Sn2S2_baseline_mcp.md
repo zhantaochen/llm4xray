@@ -66,14 +66,14 @@ Available options are listed below:
 - To get a detector image, use the `get_detector_image` method with following entries:
     - session_id: use the same existing session id (typically create one and use it consistently)
     - object_name: the created experiment object, e.g., `expt`
-    - method_name: `get_detector_image_array`, the function itself returns an array but the mcp tool will prepare it as an image for you
+    - method_name: `mes`, the function itself returns an array but the mcp tool will prepare it as an image for you
     - arguments: for example, `exposure_time=5.0` in seconds, set it as you see fit, you can also leave it blank which corresponds to `exposure_time=1.0`
     - colormap: any colormaps supported by plain matplotlib
     - store_as: you can leave it blank
     - save_path: /path/to/save/detector_image.png
 - To see the current diffractometer status, use the `call_method` function with following entries:
     - object_name: the created experiment object, e.g., `expt`
-    - method_name `get_current_diffractometer_status`
+    - method_name `wh`
     - arguments: none is required
     - session_id: use the same existing session id (typically create one and use it consistently)
     - store_as: you can leave it blank
