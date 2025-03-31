@@ -50,7 +50,7 @@ class DetectorImage:
         # Store the ADU per photon
         self.ADU_per_photon = ADU_per_photon
         # Working image that will be modified
-        self.image = self.ADU_per_photon * \
+        self._image = self.ADU_per_photon * \
             np.random.poisson(exposure_time * intensity.copy().astype(float))
         
 
@@ -76,10 +76,15 @@ class DetectorImage:
     
     def reset(self):
         """Reset the working image to the original raw intensity."""
-        self.image = self.ADU_per_photon * \
+        self._image = self.ADU_per_photon * \
             np.random.poisson(self.raw_intensity.copy() * self.exposure_time)
         self.applied_effects = []
         return self
+    
+    @property
+    def image(self):
+        """Return the current image."""
+        return self._image.copy()
     
     def apply_readout_noise(self, sigma=None):
         """
@@ -91,8 +96,8 @@ class DetectorImage:
         if sigma is None:
             sigma = self.artifact_params['readout_noise']
             
-        readout_noise = np.random.normal(0, sigma, self.image.shape)
-        self.image = self.image.astype('float') + readout_noise
+        readout_noise = np.random.normal(0, sigma, self._image.shape)
+        self._image = self._image.astype('float') + readout_noise
         
         self.applied_effects.append(f"Readout noise (sigma={sigma:.2f})")
         return self
@@ -111,8 +116,8 @@ class DetectorImage:
             exposure_time = self.exposure_time
             
         mean_dark = rate * exposure_time
-        dark_current = np.random.poisson(mean_dark, self.image.shape)
-        self.image += dark_current
+        dark_current = np.random.poisson(mean_dark, self._image.shape)
+        self._image += dark_current
         
         self.applied_effects.append(f"Dark current (rate={rate:.2f}, time={exposure_time:.1f}s)")
         return self
@@ -128,8 +133,8 @@ class DetectorImage:
             gain_variation = self.artifact_params['gain_variation']
             
         # Generate gain map
-        gain_map = 1.0 + gain_variation * np.random.normal(0, 1, self.image.shape)
-        self.image = self.image * gain_map
+        gain_map = 1.0 + gain_variation * np.random.normal(0, 1, self._image.shape)
+        self._image = self._image * gain_map
         
         self.applied_effects.append(f"Fixed pattern noise (gain var={gain_variation:.3f})")
         return self
@@ -148,17 +153,17 @@ class DetectorImage:
             hot_fraction = self.artifact_params['hot_pixel_fraction']
             
         # Dead pixels
-        dead_mask = np.random.rand(*self.image.shape) < dead_fraction
+        dead_mask = np.random.rand(*self._image.shape) < dead_fraction
         
         # Hot pixels
-        hot_mask = np.random.rand(*self.image.shape) < hot_fraction
+        hot_mask = np.random.rand(*self._image.shape) < hot_fraction
         
         if hot_values is None:
             hot_values = self.artifact_params['saturation']
         
         # Apply masks
-        self.image[dead_mask] = 0
-        self.image[hot_mask] = hot_values
+        self._image[dead_mask] = 0
+        self._image[hot_mask] = hot_values
         
         self.applied_effects.append(
             f"Dead/hot pixels (dead={dead_fraction:.5f}, hot={hot_fraction:.5f})"
@@ -175,7 +180,7 @@ class DetectorImage:
         if saturation is None:
             saturation = self.artifact_params['saturation']
             
-        self.image = np.minimum(self.image, saturation)
+        self._image = np.minimum(self._image, saturation)
         
         self.applied_effects.append(f"Detector saturation ({saturation} counts)")
         return self
@@ -199,7 +204,7 @@ class DetectorImage:
 
         # Background decreases with radius
         background = level * np.exp(-r/1) + level * 0.1
-        self.image += np.random.poisson(background * self.exposure_time)
+        self._image += np.random.poisson(background * self.exposure_time)
         
         self.applied_effects.append(f"Diffuse background (level={level:.1f})")
         return self
@@ -215,7 +220,7 @@ class DetectorImage:
         if beam_stop is None:
             beam_stop = self.beam_stop
 
-        self.image[beam_stop] = 0
+        self._image[beam_stop] = 0
 
         return self
     
@@ -258,8 +263,8 @@ class DetectorImage:
                 self.apply_beam_stop()
             else:
                 raise ValueError(f"Unknown effect: {effect}")
-        self.image = np.floor(self.image)
-        self.avg_photons_per_pixel_per_second = self.image.sum() / self.ADU_per_photon / self.exposure_time / self.image.size
+        self._image = np.floor(self._image)
+        self.avg_photons_per_pixel_per_second = self._image.sum() / self.ADU_per_photon / self.exposure_time / self._image.size
         return self
 
     def set_all_effects(self):
@@ -295,14 +300,14 @@ class DetectorImage:
         
         if log_scale:
             # Add small constant to avoid log(0)
-            plt_data = np.log10(self.image + 1e-10)
+            plt_data = np.log10(self._image + 1e-10)
             plt.imshow(plt_data, cmap=cmap, 
-                       vmin=0.0, vmax=np.percentile(self.image, 99),
+                       vmin=0.0, vmax=np.percentile(self._image, 99),
                        origin='lower', **kwargs)
             plt.colorbar(label='Log10(Intensity)')
         else:
-            plt.imshow(self.image, cmap=cmap, 
-                       vmin=0.0, vmax=np.percentile(self.image, 99), 
+            plt.imshow(self._image, cmap=cmap, 
+                       vmin=0.0, vmax=np.percentile(self._image, 99), 
                        origin='lower', **kwargs)
             plt.colorbar(label='Intensity')
         
@@ -329,7 +334,7 @@ class DetectorImage:
         if log_scale:
             # Add small constant to avoid log(0)
             raw_data = np.log10(self.raw_intensity + 1e-10)
-            current_data = np.log10(self.image + 1e-10)
+            current_data = np.log10(self._image + 1e-10)
             
             im1 = ax1.imshow(raw_data, cmap='viridis')
             plt.colorbar(im1, ax=ax1, label='Log10(Intensity)')
@@ -340,7 +345,7 @@ class DetectorImage:
             im1 = ax1.imshow(self.raw_intensity, cmap='viridis')
             plt.colorbar(im1, ax=ax1, label='Intensity')
             
-            im2 = ax2.imshow(self.image, cmap='viridis')
+            im2 = ax2.imshow(self._image, cmap='viridis')
             plt.colorbar(im2, ax=ax2, label='Intensity')
         
         ax1.set_title("Raw Diffraction Pattern")
@@ -355,11 +360,11 @@ class DetectorImage:
     
     def get_image(self):
         """Return the current image array."""
-        return self.image.copy()
+        return self._image.copy()
     
     def save(self, filename):
         """Save the current image to a file."""
-        np.save(filename, self.image)
+        np.save(filename, self._image)
         print(f"Image saved to {filename}")
         return self
     

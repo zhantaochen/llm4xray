@@ -1,11 +1,11 @@
 import abc
 import numpy as np
 
-from .beam import Beam
-from .diffractometer import Diffractometer
-from .sample import Sample
-from .xrd import TorchXRDCalculator
-from .image import DetectorImage
+from llm4xray.xrayexpt.beam import Beam
+from llm4xray.xrayexpt.diffractometer import Diffractometer
+from llm4xray.xrayexpt.sample import Sample
+from llm4xray.xrayexpt.xrd import TorchXRDCalculator
+from llm4xray.xrayexpt.image import DetectorImage
 
 class XrayExperiment:
     
@@ -87,3 +87,17 @@ class XrayExperiment:
             effects='all'
         )
         return image
+        
+    def get_detector_image_array(self, exposure_time: float=1.0):
+        q_vectors_sample = self.diffractometer.cur_q_vectors_sample
+        intensity = self.xrd_calc_torch(
+            q_vectors_sample, q_sigma=0.1
+        )
+        image = DetectorImage(
+            intensity=intensity.detach().cpu().numpy(),
+            q_vectors=q_vectors_sample.detach().cpu().numpy(),
+            beam_stop=self.diffractometer.beam_stop_mask.detach().cpu().numpy(),
+            exposure_time=exposure_time,
+            effects='all'
+        )
+        return image.get_image()

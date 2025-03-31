@@ -7,7 +7,16 @@ import ast
 import argparse
 import uuid
 
-from mcp.server.fastmcp import FastMCP, Context
+import io
+import matplotlib.pyplot as plt
+from matplotlib import cm
+import numpy as np
+
+from mcp.server.fastmcp import FastMCP, Context, Image
+
+import os, sys
+# Add the directory containing xrayexpt.py to the Python path
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # Create the MCP server
 mcp = FastMCP("Python Interpreter")
@@ -15,19 +24,176 @@ mcp = FastMCP("Python Interpreter")
 # Global state to store user sessions and objects
 sessions = {}
 
+# Helper function to convert arrays to images
+def array_to_image(array_data, colormap='viridis', dpi=100):
+    """Convert a numpy array to an image."""
+    
+    try:
+        # Create a figure with the right size
+        height, width = array_data.shape
+        # figsize = (width / dpi, height / dpi)
+        figsize = (5, 5)  # Fixed size for simplicity
+        
+        # Create the plot
+        fig, ax = plt.subplots(figsize=figsize, dpi=dpi)
+        im = ax.imshow(array_data, cmap=cm.get_cmap(colormap), origin='lower')
+        # plt.colorbar(im, ax=ax)
+        # ax.set_title('Detector Image')
+        
+        # Remove axis labels and ticks
+        # ax.set_xticks([])
+        # ax.set_yticks([])
+        ax.set_xlabel('Pixel z')
+        ax.set_ylabel('Pixel x')
+        
+        # Convert to PNG
+        buf = io.BytesIO()
+        fig.savefig(buf, format='png', bbox_inches='tight')
+        plt.close(fig)
+        buf.seek(0)
+        
+        # Get the PNG data
+        png_data = buf.getvalue()
+        return png_data, "image/png"
+    except Exception as e:
+        return None, f"Error converting array to image: {str(e)}"
+
+# Tool to get detector image
+@mcp.tool()
+def get_detector_image(session_id: str, object_name: str = None, method_name: str = None, arguments: str = "", colormap: str = "viridis", store_as: str = None, ctx: Context = None) -> Image:
+    """
+    Get a detector image from an experiment object and return it as an image.
+    
+    Args:
+        session_id: The session ID to use
+        object_name: The name of the experiment object
+        method_name: Optional method to call to get the image (if not provided, assumes object is the image)
+        arguments: Optional arguments for the method
+        colormap: Matplotlib colormap to use for the image
+        store_as: If provided, the image will be stored with this name in the session
+    """
+    
+    # Validate session
+    if not session_id:
+        return "Session ID is required to get an image"
+    if session_id not in sessions:
+        return f"Session {session_id} not found. Please create a new session first."
+    
+    session = sessions[session_id]
+    
+    # Check if the object exists
+    if object_name not in session["objects"]:
+        available = ", ".join(session["objects"].keys())
+        return f"Object '{object_name}' not found in session {session_id}. Available objects: {available if available else 'none'}"
+    
+    obj = session["objects"][object_name]
+    
+    # Get the image data
+    image_data = None
+    
+    try:
+        if method_name:
+            # Get the method
+            if not hasattr(obj, method_name):
+                methods = [name for name in dir(obj) if callable(getattr(obj, method_name)) and not name.startswith('_')]
+                return f"Method '{method_name}' not found on object '{object_name}'. Available methods: {', '.join(methods)}"
+            
+            method = getattr(obj, method_name)
+            
+            # Parse arguments
+            args = []
+            kwargs = {}
+            
+            if arguments.strip():
+                code_to_execute = f"""
+def execute_with_args(**kwargs_temp):
+    return kwargs_temp
+result = execute_with_args({arguments})
+"""
+                local_vars = {'result': None}
+                exec(code_to_execute, {}, local_vars)
+                
+                result_dict = local_vars.get('result', {})
+                
+                if 'args' in result_dict:
+                    args = result_dict.pop('args')
+                    if not isinstance(args, (list, tuple)):
+                        args = [args]
+                
+                kwargs = result_dict
+            
+            # Call the method
+            image_data = method(*args, **kwargs)
+        else:
+            # Use the object directly
+            image_data = obj
+        
+        # Convert the image data to an image
+        if image_data is not None:
+            # Check if it's a numpy array
+            if hasattr(np, 'ndarray') and isinstance(image_data, np.ndarray):
+                print(f"Converting array with shape {image_data.shape} to image")
+                png_data, mime_type = array_to_image(image_data, colormap=colormap)
+                
+                if png_data:
+                    if store_as:
+                        session["objects"][store_as] = image_data
+                        print(f"Stored image data as '{store_as}' in session {session_id}")
+                    
+                    return Image(data=png_data, format="png")
+                else:
+                    return f"Failed to convert array to image: {mime_type}"
+            else:
+                return f"Unsupported image data type: {type(image_data).__name__}"
+        else:
+            return "No image data returned"
+    except Exception as e:
+        import traceback
+        error_traceback = traceback.format_exc()
+        return f"Error getting image: {e}\n\nTraceback:\n{error_traceback}"
+
+
+# # Import a module from a file path
+# def import_module_from_path(module_name: str, module_path: str):
+#     """Import a module from a file path with a custom name."""
+#     try:
+#         spec = importlib.util.spec_from_file_location(module_name, module_path)
+#         if spec is None or spec.loader is None:
+#             return None
+#         module = importlib.util.module_from_spec(spec)
+#         sys.modules[module_name] = module
+#         spec.loader.exec_module(module)
+#         return module
+#     except Exception as e:
+#         print(f"Error importing module from {module_path}: {e}")
+#         return None
+
 # Import a module from a file path
 def import_module_from_path(module_name: str, module_path: str):
     """Import a module from a file path with a custom name."""
+    import importlib.util
+    import sys
+    
     try:
+        # Handle the case where module_path might be a string from the previous implementation
+        if isinstance(module_path, str) and not os.path.exists(module_path):
+            # If the path doesn't exist, try constructing it from the current directory
+            module_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "xrayexpt.py")
+        
+        # Now import the module from the file path
         spec = importlib.util.spec_from_file_location(module_name, module_path)
         if spec is None or spec.loader is None:
+            print(f"Failed to create spec for module {module_name} from {module_path}")
             return None
+            
         module = importlib.util.module_from_spec(spec)
         sys.modules[module_name] = module
         spec.loader.exec_module(module)
+        print(f"Successfully imported {module_name} from {module_path}")
         return module
     except Exception as e:
         print(f"Error importing module from {module_path}: {e}")
+        # Return None on error, not a string
         return None
 
 # Function to get all callable functions from a module
@@ -167,14 +333,78 @@ def execute_function(function_name: str, arguments: str = "", session_id: str = 
     if not func:
         return f"Function '{function_name}' not found in session {session_id}."
     
-    try:
+    # try:
         # Parse the arguments string into actual Python objects
-        if arguments.strip():
-            args_code = f"[{arguments}]"
-            args_list = ast.literal_eval(args_code)
-            result = func(*args_list)
-        else:
-            result = func()
+        # if arguments.strip():
+        #     args_code = f"[{arguments}]"
+        #     args_list = ast.literal_eval(args_code)
+        #     result = func(*args_list)
+        # else:
+        #     result = func()
+
+#         args = []
+#         kwargs = {}
+        
+#         if arguments.strip():
+#             # Simple approach: Execute a wrapper function that parses the arguments directly
+#             code_to_execute = f"""
+# def execute_with_args(**kwargs_temp):
+#     # Any positional args will be in kwargs_temp['args']
+#     # Any keyword args will be properly collected
+#     return kwargs_temp
+# result = execute_with_args({arguments})
+# """
+#             local_vars = {'result': None}
+#             exec(code_to_execute, {}, local_vars)
+            
+#             # Get the result from our execution
+#             result_dict = local_vars.get('result', {})
+            
+#             # Check if 'args' is in the dict - if so, these are positional arguments
+#             if 'args' in result_dict:
+#                 args = result_dict.pop('args')
+#                 if not isinstance(args, (list, tuple)):
+#                     args = [args]  # Convert single value to list
+            
+#             # Everything else is a keyword argument
+#             kwargs = {k: v for k, v in result_dict.items()}
+            
+#             print(f"Parsed arguments: args={args}, kwargs={kwargs}")
+        
+#         # Call the method with the appropriate arguments
+#         print(f"Calling {func} with args={args}, kwargs={kwargs}")
+#         result = func(*args, **kwargs)
+
+    try:
+        # Parse and process the arguments
+        code_to_execute = f"""
+def execute_with_args(**kwargs_temp):
+    return kwargs_temp
+result = execute_with_args({arguments})
+"""
+        local_vars = {'result': None}
+        exec(code_to_execute, {}, local_vars)
+        result_dict = local_vars.get('result', {})
+        
+        # Replace object name references with actual objects from the session
+        args = []
+        kwargs = {}
+        
+        if 'args' in result_dict:
+            args = result_dict.pop('args')
+            if not isinstance(args, (list, tuple)):
+                args = [args]
+        
+        # Process each keyword argument
+        for key, value in result_dict.items():
+            # Check if the value is a string that matches an object name in the session
+            if isinstance(value, str) and value in session["objects"]:
+                kwargs[key] = session["objects"][value]
+            else:
+                kwargs[key] = value
+        
+        # Execute the function
+        result = func(*args, **kwargs)
         
         # Store the result if requested
         if store_as:
@@ -460,61 +690,61 @@ def list_sessions(ctx: Context = None) -> str:
     
     return result
 
-# Tool to debug environment
-@mcp.tool()
-def debug_environment(ctx: Context = None) -> str:
-    """
-    Debug the environment variables and path settings.
-    """
-    import sys
+# # Tool to debug environment
+# @mcp.tool()
+# def debug_environment(ctx: Context = None) -> str:
+#     """
+#     Debug the environment variables and path settings.
+#     """
+#     import sys
     
-    result = "Environment debug information:\n\n"
+#     result = "Environment debug information:\n\n"
     
-    # Check environment variables
-    result += "Environment Variables:\n"
-    result += f"MODULE_PATH = {os.environ.get('MODULE_PATH', 'Not set')}\n"
-    result += f"MODULE_NAME = {os.environ.get('MODULE_NAME', 'Not set')}\n\n"
+#     # Check environment variables
+#     result += "Environment Variables:\n"
+#     result += f"MODULE_PATH = {os.environ.get('MODULE_PATH', 'Not set')}\n"
+#     result += f"MODULE_NAME = {os.environ.get('MODULE_NAME', 'Not set')}\n\n"
     
-    # Check Python path
-    result += "Python Path:\n"
-    for path in sys.path:
-        result += f"- {path}\n"
-    result += "\n"
+#     # Check Python path
+#     result += "Python Path:\n"
+#     for path in sys.path:
+#         result += f"- {path}\n"
+#     result += "\n"
     
-    # Check if module can be imported
-    module_path = os.environ.get("MODULE_PATH")
-    if module_path:
-        try:
-            module_name = os.environ.get("MODULE_NAME", "custom_module")
-            module = import_module_from_path(module_name, module_path)
-            if module:
-                result += f"Successfully imported module from {module_path}\n"
-                result += "Available functions:\n"
-                for name, obj in inspect.getmembers(module):
-                    if inspect.isfunction(obj) and not name.startswith('_'):
-                        result += f"- {name}{inspect.signature(obj)}\n"
-            else:
-                result += f"Failed to import module from {module_path}\n"
-        except Exception as e:
-            import traceback
-            result += f"Error importing module: {e}\n"
-            result += traceback.format_exc()
-    else:
-        result += "No module path specified\n"
+#     # Check if module can be imported
+#     module_path = os.environ.get("MODULE_PATH")
+#     if module_path:
+#         try:
+#             module_name = os.environ.get("MODULE_NAME", "custom_module")
+#             module = import_module_from_path(module_name, module_path)
+#             if module:
+#                 result += f"Successfully imported module from {module_path}\n"
+#                 result += "Available functions:\n"
+#                 for name, obj in inspect.getmembers(module):
+#                     if inspect.isfunction(obj) and not name.startswith('_'):
+#                         result += f"- {name}{inspect.signature(obj)}\n"
+#             else:
+#                 result += f"Failed to import module from {module_path}\n"
+#         except Exception as e:
+#             import traceback
+#             result += f"Error importing module: {e}\n"
+#             result += traceback.format_exc()
+#     else:
+#         result += "No module path specified\n"
     
-    # Check current working directory
-    result += f"\nCurrent working directory: {os.getcwd()}\n"
+#     # Check current working directory
+#     result += f"\nCurrent working directory: {os.getcwd()}\n"
     
-    # Check if file exists
-    if module_path:
-        result += f"File exists: {os.path.exists(module_path)}\n"
+#     # Check if file exists
+#     if module_path:
+#         result += f"File exists: {os.path.exists(module_path)}\n"
     
-    return result
+#     return result
 
 
 def main():
     parser = argparse.ArgumentParser(description="Python Interpreter MCP Server")
-    parser.add_argument("--module-path", "-path", type=str, default="functions.py",
+    parser.add_argument("--module-path", "-path", type=str, default="xrayexpt.py",
                         help="Path to the Python module to load")
     parser.add_argument("--module-name", "-name", type=str, default="custom_module", 
                         help="Name to assign to the loaded module (default: custom_module)")

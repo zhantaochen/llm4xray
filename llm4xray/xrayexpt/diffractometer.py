@@ -3,7 +3,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from .visulize import visualize_detector_position, visualize_detector_q_vectors, \
+from llm4xray.xrayexpt.visulize import visualize_detector_position, visualize_detector_q_vectors, \
     visualize_detector_q_vectors_by_axis, visualize_detector_q_vectors_mpl
 from dataclasses import dataclass
 

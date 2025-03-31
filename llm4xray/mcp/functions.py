@@ -1,26 +1,22 @@
-# functions.py
-def add(a, b):
-    """Add two numbers together."""
-    return a + b
+"""
+Run this with MCP server using
+python interpreter_server.py -path xrayexpt.py
+"""
 
-def multiply(a, b):
-    """Multiply two numbers."""
-    return a * b
 
-def fibonacci(n):
-    """Generate the Fibonacci sequence up to n."""
-    sequence = [0, 1]
-    while sequence[-1] + sequence[-2] <= n:
-        sequence.append(sequence[-1] + sequence[-2])
-    return sequence
+# from ..xrayexpt.experiment import XrayExperiment
+# Get the path to the directory containing llm4xray
+# At the top of gui.py
+import sys
+from pathlib import Path
 
-def analyze_text(text):
-    """Analyze text and return statistics."""
-    word_count = len(text.split())
-    char_count = len(text)
-    lines = text.count('\n') + 1
-    return {
-        "word_count": word_count,
-        "character_count": char_count,
-        "lines": lines
-    }
+root_dir = Path(__file__).parent.parent.parent
+sys.path.append(str(root_dir))
+
+from llm4xray.xrayexpt.experiment import XrayExperiment
+
+def create_experiment():
+    """Create an X-ray experiment instance.
+    When no arguments are passed, it will create a new experiment using the default configuration.
+    """
+    return XrayExperiment()
