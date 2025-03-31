@@ -243,6 +243,37 @@ def get_module_functions(module):
                 functions[name] = obj
     return functions
 
+@mcp.tool()
+def load_env(env_file: str, ctx: Context = None) -> dict:
+    """
+    Load environment variables from the specified .env file.
+    
+    Args:
+        env_file (str): Path to the .env file to load
+        ctx (Context): MCP tool context
+    
+    Returns:
+        dict: A dictionary of loaded environment variables
+    """
+    import os
+    from dotenv import load_dotenv
+
+    # Ensure the file exists before attempting to load
+    if not os.path.exists(env_file):
+        raise FileNotFoundError(f"Environment file not found: {env_file}")
+
+    # Load the environment variables
+    load_dotenv(env_file, override=True)
+
+    # Collect and return the loaded variables
+    loaded_vars = {
+        key: value 
+        for key, value in os.environ.items() 
+        if any(key.startswith(prefix) for prefix in ['PROJECT_', 'MCP_', 'XRAY_'])  # Optional: filter relevant vars
+    }
+
+    return loaded_vars
+
 # Tool to list available functions
 @mcp.tool()
 def list_functions(ctx: Context) -> str:
