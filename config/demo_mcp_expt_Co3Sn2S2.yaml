@@ -6,7 +6,10 @@ beam:
   size: 0.2 # mm of FWHM
 
 sample:
-  structure: "C:\\Users\\zhant\\Dropbox\\SLAC\\research\\RL_beamline\\RL_Beamline_Toy_Example\\scripts\\assets\\cifs\\standard\\mp-19807.cif"
+  ## on windows
+  # structure: "C:\\Users\\zhant\\Dropbox\\SLAC\\research\\RL_beamline\\RL_Beamline_Toy_Example\\scripts\\assets\\cifs\\standard\\mp-19807.cif"
+  ## on mac
+  structure: "/Users/zhantaochen/Dropbox (Personal)/SLAC/research/RL_beamline/RL_Beamline_Toy_Example/scripts/assets/cifs/standard/mp-19807.cif"
   orientation: none
   size: [1.5, 1.5, 0.05] # mm of FWHM
 
