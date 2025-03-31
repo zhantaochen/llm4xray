@@ -6,6 +6,8 @@ setup(
     packages=find_packages(),
     # Add any dependencies your package requires
     install_requires=[
-        # e.g., "numpy", "matplotlib", etc.
+        "torch",
+        "numpy",
+        "matplotlib",
     ],
 )
