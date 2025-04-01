@@ -77,8 +77,12 @@ class XrayExperiment:
             x_max=self.diffractometer_params['npix_x']-1,
             z_max=self.diffractometer_params['npix_z']-1,
         )
+        
+    def set_roi(self, **kwargs):
+        self.roi.update(**kwargs)
+        return self.roi.get_current_roi()
 
-    def mv(self, **kwargs):
+    def umv(self, **kwargs):
         self.diffractometer.update_diff_status(**kwargs)
         return self.diffractometer.get_current_diffractometer_status()
         
@@ -96,7 +100,14 @@ class XrayExperiment:
         )
         return image
         
-    def mes(self, exposure_time: float=1.0):
+    def meas(self, exposure_time: float=1.0):
+        """
+        Measure the sample and return the detector image.
+        Args:
+            exposure_time (float): exposure time in seconds
+        Returns:
+            image (ndarray): the measured image
+        """
         q_vectors_sample = self.diffractometer.cur_q_vectors_sample
         intensity = self.xrd_calc_torch(
             q_vectors_sample, q_sigma=0.1
@@ -113,4 +124,9 @@ class XrayExperiment:
     def wh(self):
         return self.diffractometer.get_current_diffractometer_status()
     
+    def pa(self):
+        """ Print All the parameters of the experiment 
+        
+        """
     
+        pass

@@ -13,9 +13,9 @@ class ROI:
         self.z_max = z_max
         
         self._roi_x_min = int(0)
-        self._roi_x_max = int(x_max-1)
+        self._roi_x_max = int(x_max)
         self._roi_z_min = int(0)
-        self._roi_z_max = int(z_max-1)
+        self._roi_z_max = int(z_max)
         
     @property
     def roi_x_min(self):
@@ -53,3 +53,23 @@ class ROI:
     @roi_z_max.setter
     def roi_z_max(self, value):
         self._roi_z_max = int(value)
+        
+    def update(self, **kwargs):
+        """update the ROI parameters"""
+        for key, value in kwargs.items():
+            if hasattr(self, key):
+                setattr(self, key, value)
+            else:
+                raise ValueError(f"Invalid parameter {key} for ROI")
+            
+    def get_current_roi(self):
+        """return the current ROI"""
+        info = (
+            f"Current ROI: \n"
+            f"  x_min: {self.roi_x_min:4d}, x_max: {self.roi_x_max:4d}, \n"
+            f"  z_min: {self.roi_z_min:4d}, z_max: {self.roi_z_max:4d}"
+        )
+        return info
+    
+    def __repr__(self):
+        return self.get_current_roi()
