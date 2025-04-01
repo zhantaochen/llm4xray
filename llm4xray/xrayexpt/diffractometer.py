@@ -5,23 +5,131 @@ import torch.nn.functional as F
 
 from llm4xray.xrayexpt.visulize import visualize_detector_position, visualize_detector_q_vectors, \
     visualize_detector_q_vectors_by_axis, visualize_detector_q_vectors_mpl
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
+def wrap_angle(angle):
+    """
+    Wrap angle to the range [-180, 180) degrees.
+    
+    Parameters:
+    ----------
+    angle : float
+        Angle in degrees.
+    
+    Returns:
+    -------
+    float
+        Wrapped angle in degrees.
+    """
+    return (angle + 180) % 360 - 180
+
+def clamp_value(value, value_min, value_max):
+    """
+    Clamp a value to a specified range.
+    
+    Parameters:
+    ----------
+    value : float
+        The value to clamp.
+    value_min : float
+        Minimum value of the range.
+    value_max : float
+        Maximum value of the range.
+    
+    Returns:
+    -------
+    float
+        Clamped value.
+    """
+    return max(value_min, min(value, value_max))
 
 @dataclass
 class BeamStop:
     radius: float = 3.0
     distance: float = 360.0
 
-@dataclass
 class DiffractometerStatus:
-    distance: float = 400.0
-    delta: float = 0.0
-    nu: float = 0.0
-    phi: float = 0.0
-    chi: float = 0.0
-    eta: float = 0.0
-    mu: float = 0.0
+    def __init__(
+        self,
+        distance: float = 400.0,
+        delta: float = 0.0,
+        nu: float = 0.0,
+        phi: float = 0.0,
+        chi: float = 0.0,
+        eta: float = 0.0,
+        mu: float = 0.0,
+        distance_range: tuple = (0.0, 1000.0),
+        delta_range: tuple = (-180.0, 180.0),
+        nu_range: tuple = (-180.0, 180.0),
+        phi_range: tuple = (-180.0, 180.0),
+        chi_range: tuple = (-180.0, 180.0),
+        eta_range: tuple = (-180.0, 180.0),
+        mu_range: tuple = (-180.0, 180.0)
+    ):
+        self._distance = distance
+        self._delta = delta
+        self._nu = nu
+        self._phi = phi
+        self._chi = chi
+        self._eta = eta
+        self._mu = mu
+
+        self.distance_range = distance_range
+        self.delta_range = delta_range
+        self.nu_range = nu_range
+        self.phi_range = phi_range
+        self.chi_range = chi_range
+        self.eta_range = eta_range
+        self.mu_range = mu_range
+    
+    @property
+    def distance(self):
+        return self._distance
+    @distance.setter
+    def distance(self, value):
+        self._distance = float(clamp_value(value, *self.distance_range))
+    
+    @property
+    def delta(self):
+        return self._delta
+    @delta.setter
+    def delta(self, value):
+        self._delta = float(clamp_value(wrap_angle(value), *self.delta_range))
+    
+    @property
+    def nu(self):
+        return self._nu
+    @nu.setter
+    def nu(self, value):
+        self._nu = float(clamp_value(wrap_angle(value), *self.nu_range))
+    
+    @property
+    def phi(self):
+        return self._phi
+    @phi.setter
+    def phi(self, value):
+        self._phi = float(clamp_value(wrap_angle(value), *self.phi_range))
+    
+    @property
+    def chi(self): 
+        return self._chi
+    @chi.setter
+    def chi(self, value):
+        self._chi = float(clamp_value(wrap_angle(value), *self.chi_range))
+    
+    @property
+    def eta(self):
+        return self._eta
+    @eta.setter
+    def eta(self, value):
+        self._eta = float(clamp_value(wrap_angle(value), *self.eta_range))
+    
+    @property
+    def mu(self):
+        return self._mu
+    @mu.setter
+    def mu(self, value):
+        self._mu = float(clamp_value(wrap_angle(value), *self.mu_range))
 
     @property
     def R_nu(self):
