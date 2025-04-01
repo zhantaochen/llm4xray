@@ -124,6 +124,32 @@ class XrayExperiment:
     def wh(self):
         return self.diffractometer.get_current_diffractometer_status()
     
+    def scan(self, param, scan_start, scan_end, num_points=20, exposure_time=1.0):
+        """
+        Perform a scan on the specified parameter.
+        Args:
+            param (str): the parameter to scan
+            scan_min (float): the minimum value of the parameter
+            scan_max (float): the maximum value of the parameter
+            num_points (int): the number of points to scan
+        Returns:
+            scan_params (list): list of scan parameters
+            scan_results (list): list of scan results
+        """
+        scan_params = np.linspace(scan_start, scan_end, num_points).tolist()
+        scan_results = []
+        for param_value in scan_params:
+            self.umv(**{param: param_value})
+            image = self.get_detector_image().get_image()
+            intensity = float(image[self.roi.roi_x_min:self.roi.roi_x_max, self.roi.roi_z_min:self.roi.roi_z_max].sum())
+            scan_results.append(intensity)
+        self.last_scan = {
+            'param_name': param,
+            'scan_params': scan_params,
+            'scan_results': scan_results,
+        }
+        return self
+    
     def pa(self):
         """ Print All the parameters of the experiment 
         

@@ -24,39 +24,39 @@ mcp = FastMCP("Python Interpreter")
 # Global state to store user sessions and objects
 sessions = {}
 
-# Helper function to convert arrays to images
-def array_to_image(array_data, colormap='viridis', dpi=100):
-    """Convert a numpy array to an image."""
+# # Helper function to convert arrays to images
+# def array_to_image(array_data, colormap='viridis', dpi=100):
+#     """Convert a numpy array to an image."""
     
-    try:
-        # Create a figure with the right size
-        height, width = array_data.shape
-        # figsize = (width / dpi, height / dpi)
-        figsize = (5, 5)  # Fixed size for simplicity
+#     try:
+#         # Create a figure with the right size
+#         height, width = array_data.shape
+#         # figsize = (width / dpi, height / dpi)
+#         figsize = (5, 5)  # Fixed size for simplicity
         
-        # Create the plot
-        fig, ax = plt.subplots(figsize=figsize, dpi=dpi)
-        im = ax.imshow(array_data, cmap=cm.get_cmap(colormap), origin='lower')
-        # plt.colorbar(im, ax=ax)
-        # ax.set_title('Detector Image')
+#         # Create the plot
+#         fig, ax = plt.subplots(figsize=figsize, dpi=dpi)
+#         im = ax.imshow(array_data, cmap=cm.get_cmap(colormap), origin='lower')
+#         # plt.colorbar(im, ax=ax)
+#         # ax.set_title('Detector Image')
         
-        # Remove axis labels and ticks
-        # ax.set_xticks([])
-        # ax.set_yticks([])
-        ax.set_xlabel('Pixel z')
-        ax.set_ylabel('Pixel x')
+#         # Remove axis labels and ticks
+#         # ax.set_xticks([])
+#         # ax.set_yticks([])
+#         ax.set_xlabel('Pixel z')
+#         ax.set_ylabel('Pixel x')
         
-        # Convert to PNG
-        buf = io.BytesIO()
-        fig.savefig(buf, format='png', bbox_inches='tight')
-        plt.close(fig)
-        buf.seek(0)
+#         # Convert to PNG
+#         buf = io.BytesIO()
+#         fig.savefig(buf, format='png', bbox_inches='tight')
+#         plt.close(fig)
+#         buf.seek(0)
         
-        # Get the PNG data
-        png_data = buf.getvalue()
-        return png_data, "image/png"
-    except Exception as e:
-        return None, f"Error converting array to image: {str(e)}"
+#         # Get the PNG data
+#         png_data = buf.getvalue()
+#         return png_data, "image/png"
+#     except Exception as e:
+#         return None, f"Error converting array to image: {str(e)}"
 
 # Tool to get detector image
 @mcp.tool()
@@ -143,6 +143,9 @@ result = execute_with_args({arguments})
                 # Create the plot
                 fig, ax = plt.subplots(figsize=figsize)
                 im = ax.imshow(image_data, cmap=cm.get_cmap(colormap))
+                if hasattr(obj, 'roi'):
+                    ax.vlines([obj.roi.roi_z_min, obj.roi.roi_z_max], obj.roi.roi_x_min, obj.roi.roi_x_max, colors='r', linestyles='dashed')
+                    ax.hlines([obj.roi.roi_x_min, obj.roi.roi_x_max], obj.roi.roi_z_min, obj.roi.roi_z_max, colors='r', linestyles='dashed')
                 
                 # Remove axis labels and ticks for cleaner look
                 ax.set_xticks([])
@@ -189,6 +192,197 @@ result = execute_with_args({arguments})
         import traceback
         error_traceback = traceback.format_exc()
         return f"Error getting image: {e}\n\nTraceback:\n{error_traceback}"
+
+# Tool to get scan data image with optional fitting
+@mcp.tool()
+def get_scan_data_image(
+    session_id: str, 
+    object_name: str, 
+    fit_type: str = "none", 
+    store_as: str = None, 
+    save_path: str = None, 
+    ctx: Context = None
+    ) -> Image:
+    """
+    Get scan data from an experiment object and return it as a plot image with optional curve fitting.
+    
+    Args:
+        session_id: The session ID to use
+        object_name: The name of the experiment object containing scan data
+        fit_type: Type of curve fitting to apply ('none', 'gaussian', or 'lorentzian')
+        colormap: Matplotlib colormap to use for the image
+        store_as: If provided, the fitted parameters will be stored with this name in the session
+        save_path: If provided, the image will be saved to this file path (e.g., "/path/to/image.png")
+    """
+    try:
+        import numpy as np
+        import matplotlib.pyplot as plt
+        from matplotlib import cm
+        from scipy.optimize import curve_fit
+    except ImportError as e:
+        return f"Error: Required packages not available: {e}. Please install numpy, matplotlib, and scipy."
+    
+    # Define fitting functions
+    def gaussian(x, a, x0, sigma, offset=0):
+        return a * np.exp(-(x - x0)**2 / (2 * sigma**2)) + offset
+
+    def lorentzian(x, a, x0, gamma, offset=0):
+        return a * gamma**2 / ((x - x0)**2 + gamma**2) + offset
+
+    def fit_curve_func(x, y, curve_type='gaussian'):
+        if curve_type == 'gaussian':
+            popt, pcov = curve_fit(gaussian, x, y, p0=[max(y), x[np.argmax(y)], 1, np.min(y)])
+        elif curve_type == 'lorentzian':
+            popt, pcov = curve_fit(lorentzian, x, y, p0=[max(y), x[np.argmax(y)], 1, np.min(y)])
+        else:
+            raise ValueError("curve_type must be 'gaussian' or 'lorentzian'")
+        
+        if curve_type == 'gaussian':
+            return {
+                'a': popt[0],
+                'x0': popt[1],
+                'sigma': popt[2],
+                'offset': popt[3],
+            }
+        elif curve_type == 'lorentzian':
+            return {
+                'a': popt[0],
+                'x0': popt[1],
+                'gamma': popt[2],
+                'offset': popt[3],
+            }
+    
+    # Validate session
+    if not session_id:
+        return "Session ID is required to get scan data"
+    if session_id not in sessions:
+        return f"Session {session_id} not found. Please create a new session first."
+    
+    session = sessions[session_id]
+    
+    # Check if the object exists
+    if object_name not in session["objects"]:
+        available = ", ".join(session["objects"].keys())
+        return f"Object '{object_name}' not found in session {session_id}. Available objects: {available if available else 'none'}"
+    
+    obj = session["objects"][object_name]
+    
+    # Verify fit_type is valid
+    if fit_type not in ["none", "gaussian", "lorentzian"]:
+        return f"Invalid fit_type: {fit_type}. Must be 'none', 'gaussian', or 'lorentzian'."
+    
+    try:
+        # Extract scan data from experiment object
+        if not hasattr(obj, 'last_scan'):
+            return f"Object '{object_name}' does not have 'last_scan' attribute"
+        
+        last_scan = obj.last_scan
+        if not isinstance(last_scan, dict):
+            return f"'last_scan' attribute is not a dictionary"
+        
+        # Extract required scan data
+        param_name = last_scan.get('param_name')
+        scan_params = last_scan.get('scan_params')
+        scan_results = last_scan.get('scan_results')
+        
+        if param_name is None or scan_params is None or scan_results is None:
+            return f"Missing required data in last_scan: expected 'param_name', 'scan_params', and 'scan_results'"
+        
+        # Convert data to numpy arrays for plotting and fitting
+        x_data = np.array(scan_params)
+        y_data = np.array(scan_results)
+        
+        # Create figure for plotting
+        plt.figure(figsize=(6.4, 4.8))
+        
+        # Plot the data points
+        plt.scatter(x_data, y_data, color='blue', label='Data points')
+        
+        # Fit curve if requested
+        fit_params = None
+        if fit_type in ['gaussian', 'lorentzian']:
+            try:
+                fit_params = fit_curve_func(x_data, y_data, curve_type=fit_type)
+                
+                # Create smooth curve for plotting the fit
+                x_smooth = np.linspace(min(x_data), max(x_data), 500)
+                
+                if fit_type == 'gaussian':
+                    y_fit = gaussian(x_smooth, fit_params['a'], fit_params['x0'], 
+                                    fit_params['sigma'], fit_params['offset'])
+                    plt.plot(x_smooth, y_fit, 'r-', label=f'Gaussian fit (center={fit_params["x0"]:.4f})')
+                else:  # lorentzian
+                    y_fit = lorentzian(x_smooth, fit_params['a'], fit_params['x0'], 
+                                      fit_params['gamma'], fit_params['offset'])
+                    plt.plot(x_smooth, y_fit, 'r-', label=f'Lorentzian fit (center={fit_params["x0"]:.4f})')
+                
+                # Add peak position indicator
+                plt.axvline(x=fit_params['x0'], color='green', linestyle='--', alpha=0.7)
+                
+            except Exception as fit_error:
+                plt.text(0.5, 0.95, f"Fit error: {str(fit_error)}", 
+                        horizontalalignment='center', transform=plt.gca().transAxes, 
+                        color='red', bbox=dict(facecolor='white', alpha=0.8))
+                print(f"Error during curve fitting: {fit_error}")
+        
+        # Set plot labels and title
+        plt.xlabel(param_name)
+        plt.ylabel('Intensity')
+        plt.title(f'Scan Results: Intensity vs {param_name}')
+        plt.grid(True, alpha=0.3)
+        plt.legend()
+        
+        # Save to file if requested
+        if save_path:
+            try:
+                # Ensure the directory exists
+                save_dir = os.path.dirname(save_path)
+                if save_dir and not os.path.exists(save_dir):
+                    os.makedirs(save_dir)
+                    
+                # Save the figure
+                plt.savefig(save_path, bbox_inches='tight', dpi=150)
+                save_message = f"Image saved to: {save_path}"
+                print(save_message)
+            except Exception as save_error:
+                save_message = f"Failed to save image: {save_error}"
+                print(save_message)
+        
+        # Convert to PNG for returning
+        buf = io.BytesIO()
+        plt.savefig(buf, format='png', bbox_inches='tight')
+        plt.close()
+        buf.seek(0)
+        
+        # Get the PNG data
+        png_data = buf.getvalue()
+        
+        # Store the fit params if requested and available
+        if store_as and fit_params:
+            session["objects"][store_as] = fit_params
+            print(f"Stored fit parameters as '{store_as}' in session {session_id}")
+            if 'x0' in fit_params:
+                print(f"Peak center: {fit_params['x0']}")
+        
+        if fit_params is None:
+            # Return just the image in a dictionary
+            return {
+                "image": Image(data=png_data, format="png"),
+                "fit_performed": False
+            }
+        else:
+            # Return the image with fit parameters
+            return {
+                "image": Image(data=png_data, format="png"),
+                "fit_performed": True,
+                "center": float(fit_params['x0']),
+                # Could add more parameters if needed
+            }
+        
+    except Exception as e:
+        import traceback
+        error_traceback = traceback.format_exc()
+        return f"Error processing scan data: {e}\n\nTraceback:\n{error_traceback}"
 
 # # Import a module from a file path
 # def import_module_from_path(module_name: str, module_path: str):

@@ -62,18 +62,43 @@ Available options are listed below:
         - set single angle: `mu=20.0` for setting `mu` to 20.0 degrees
         - set multiple angles: `mu=20.0, nu=20.0` for setting `mu` to 20.0 degrees and `nu` to 20.0 degrees
     - session_id: use the same existing session id (typically create one and use it consistently)
-    - store_as: you can leave it blank
+    - store_as: not required but feel free to use this as you see fit
 - To get a detector image, use the `get_detector_image` method with following entries:
     - session_id: use the same existing session id (typically create one and use it consistently)
     - object_name: the created experiment object, e.g., `expt`
     - method_name: `meas` (MEASure), the function itself returns an array but the mcp tool will prepare it as an image for you
     - arguments: for example, `exposure_time=5.0` in seconds, set it as you see fit, you can also leave it blank which corresponds to `exposure_time=1.0`
     - colormap: any colormaps supported by plain matplotlib
-    - store_as: you can leave it blank
+    - store_as: not required but feel free to use this as you see fit
     - save_path: /path/to/save/detector_image.png
 - To see the current diffractometer status, use the `call_method` function with following entries:
     - object_name: the created experiment object, e.g., `expt`
     - method_name `wh` (WHere)
     - arguments: none is required
     - session_id: use the same existing session id (typically create one and use it consistently)
-    - store_as: you can leave it blank
+    - store_as: not required but feel free to use this as you see fit
+- To scan a parameter for a range, use the `call_method` function with following entries:
+    - object_name: the created experiment object, e.g., `expt`
+    - method_name `scan` (SCAN)
+    - arguments: 
+        - `param: str`: any one of `mu`, `phi`, `chi`, `eta`, `delta`, `nu`
+        - `scan_start: float`: the beginning point of scan
+        - `scan_end: float`: the end point of scan
+        - `num_points: int=20`: the number of scan points
+        - `exposure_time: float=1.0`: exposure time for each scanned point 
+    - session_id: use the same existing session id (typically create one and use it consistently)
+    - store_as: not required but feel free to use this as you see fit
+    - The scan results will be saved automatically as `expt.last_scan`, and new scan will overwrite this attribute
+        - You can plot the scan data and optionally fit it with another MCP tool `get_scan_data_image`, which will try to fetch the `expt.last_scan`
+        - This function `expt.scan` will return an updated `expt` with `expt.last_scan` available
+- To set the ROI for your scan, use the `call_method` function with following entries:
+    - object_name: the created experiment object, e.g., `expt`
+    - method_name `set_roi`
+    - arguments: 
+        - `roi_x_min`
+        - `roi_x_max`
+        - `roi_z_min`
+        - `roi_z_max`
+        - note: you can find the detector image size by querying the diffractometer status
+    - session_id: use the same existing session id (typically create one and use it consistently)
+    - store_as: not required but feel free to use this as you see fit
