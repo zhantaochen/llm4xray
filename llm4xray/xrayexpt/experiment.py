@@ -8,6 +8,13 @@ from llm4xray.xrayexpt.xrd import TorchXRDCalculator
 from llm4xray.xrayexpt.image import DetectorImage
 from llm4xray.xrayexpt.roi import ROI
 
+from diffcalc.hkl.calc import HklCalculation
+from diffcalc.hkl.constraints import Constraints
+from diffcalc.hkl.geometry import Position
+from diffcalc.ub.calc import UBCalculation
+
+from pprint import pprint
+import pandas as pd
 
 
 class XrayExperiment:
@@ -66,6 +73,20 @@ class XrayExperiment:
             size=self.sample_params['size'],
         )
     
+    def _reset_ubcalc(self):
+        # set up the ubcalculator from scratch
+        self.ubcalc = UBCalculation("sixcircle")
+        self.ubcalc.set_lattice(
+            name=self.sample.structure.reduced_formula,
+            a=self.sample.structure.lattice.a,
+            b=self.sample.structure.lattice.b,
+            c=self.sample.structure.lattice.c,
+            alpha=self.sample.structure.lattice.alpha,
+            beta=self.sample.structure.lattice.beta,
+            gamma=self.sample.structure.lattice.gamma,
+        )
+        self.ubcalc.n_phi = (0, 0, 1)
+
     def setup(self):
         self._setup_beam()
         self._setup_diffractometer()
@@ -77,7 +98,161 @@ class XrayExperiment:
             x_max=self.diffractometer_params['npix_x']-1,
             z_max=self.diffractometer_params['npix_z']-1,
         )
+        self._reset_ubcalc()
+        self._existing_reflections = []
+
+    def add_reflection(self, hkl: tuple, tag: str, overwrite: bool=False):
+        """
+        Add the current diffractometer status as a reflection to the ubcalculator.
         
+        Args:
+            hkl (tuple): the hkl indices of the reflection
+            tag (str): the tag of the reflection
+            overwrite (bool): whether to overwrite if a reflection with the same tag exists
+            
+        Returns:
+            self
+        """
+        # Create position object from current diffractometer status
+        position = Position(
+            mu = self.diffractometer.diff_status.mu,
+            delta = self.diffractometer.diff_status.delta,
+            nu = self.diffractometer.diff_status.nu,
+            eta = self.diffractometer.diff_status.eta,
+            chi = self.diffractometer.diff_status.chi,
+            phi = self.diffractometer.diff_status.phi,
+            indegrees = True
+        )
+        energy = self.beam.energy
+
+        # Check if a reflection with this tag already exists
+        existing_reflections = self._existing_reflections
+
+        added_flag = False
+        if tag in existing_reflections:
+            if overwrite:
+                # Remove the existing reflection first
+                self.del_reflection(tag)
+                # Now add the new one
+                self.ubcalc.add_reflection(
+                    hkl=hkl,
+                    position=position,
+                    energy=energy,
+                    tag=tag,
+                )
+                added_flag = True
+            else:
+                # If overwrite is not set, just print a message
+                # and do not add the reflection
+                added_flag = False
+                print(f"Reflection with tag {tag} already exists. Use overwrite=True to replace it.")
+        else:
+            # Name doesn't exist yet, add the reflection
+            self.ubcalc.add_reflection(
+                hkl=hkl,
+                position=position,
+                energy=energy,
+                tag=tag,
+            )
+            added_flag = True
+        
+        # If the reflection was added successfully, update the existing reflections list
+        if added_flag:
+            self._existing_reflections.append(tag)
+        else:
+            print(f"Reflection {tag} was not added.")
+            # If it was not added, we don't need to update the list
+
+        return self
+    
+    def del_reflection(self, tag: str):
+        """
+        Delete a reflection from the ubcalculator.
+        
+        Args:
+            tag (str): the tag of the reflection to delete
+        Returns:
+            self
+        """
+        # Remove the reflection from the ubcalculator
+        self.ubcalc.del_reflection(tag)
+        # Remove the tag from the existing reflections list
+        self._existing_reflections.remove(tag)
+        return self
+
+    def calc_ub(self, idx1: str, idx2: str):
+        """
+        Calculate the UB matrix from the current reflections in the ubcalculator.
+        Args:
+            idx1 (str): the tag of the first reflection
+            idx2 (str): the tag of the second reflection
+        Returns:
+            ub (ndarray): the UB matrix
+        """
+        self.ubcalc.calc_ub(idx1, idx2)
+        return self
+    
+    def get_ub(self):
+        """
+        Get the UB matrix from the ubcalculator.
+        Returns:
+            ub (ndarray): the UB matrix as a 3x3 numpy array
+        """
+        return np.around(self.ubcalc.UB, decimals=4)
+    
+    def ca(self, hkl: tuple, constraints: dict=None):
+        """
+        Calculate the position of a reflection given its hkl indices and energy.
+        Args:
+            hkl (tuple): the hkl indices of the reflection
+            constraints (dict): the constraints consisted of three angles for the calculation, for example,
+                constraints = {
+                    "chi": 0.0,
+                    "phi": 0.0,
+                    "eta": 0.0,
+                }
+                
+        Returns:
+            info (str): the calculated angles of the reflection or an error message
+        """
+
+        ca_output = {}
+        angles = [
+            'delta', 'nu', 'mu', 'eta', 'chi', 'phi', 'betain'
+        ]
+        if constraints is None:
+            constraints = {
+                "phi"   : 0.0,
+                "chi"   : 0.0,
+                "eta"   : 0.0,
+            }
+        constraints = Constraints(constraints)
+        # Create a new HklCalculation object
+        if self.ubcalc.UB is None:
+            info = "UB matrix is not calculated yet. Please calculate it using the calc_ub method first."
+        else:
+            try:
+                hkl_calc = HklCalculation(
+                    self.ubcalc,
+                    constraints=constraints,
+                )
+
+                for i_pos, (pos, virtual_angles) in enumerate(hkl_calc.get_position(*hkl, self.beam.wavelength)):
+                
+                    _key = f'option_{i_pos}'
+                    _ang = [pos.delta, pos.nu, pos.mu, pos.eta, pos.chi, pos.phi, virtual_angles['betain']]
+                    _ang = [np.round(a, 4) for a in _ang]
+                    ca_output[_key] = _ang
+
+                df = pd.DataFrame(ca_output, index=angles)
+                info = df.T.to_string(col_space=10)
+            except Exception as e:
+                info = f"Error in calculation: {e}"
+        return info
+    
+    def print_ubcalc_info(self):
+        return self.ubcalc.__str__()
+
     def set_roi(self, **kwargs):
         self.roi.update(**kwargs)
         return self.roi.get_current_roi()
