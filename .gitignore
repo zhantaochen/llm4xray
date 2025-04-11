@@ -6,3 +6,5 @@ output_images/
 .env
 .DS_Store
 CLAUDE.md
+.env.librechat
+*.log
