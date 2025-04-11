@@ -1,81 +1,34 @@
+"""
+Main agent runner script with LLM integration and tool execution.
+"""
+
 import asyncio
-import os
-import json
-import re
-import logging
-import datetime
+import argparse
 from pathlib import Path
 from mcp.client.stdio import StdioServerParameters
 from mirascope.mcp import stdio_client
 from dotenv import load_dotenv
 
-from llm4xray.agent.provider import AnthropicProvider, GeminiProvider, save_conversation_to_json
+# Import from relative paths
+from llm4xray.agent.provider import AnthropicProvider, GeminiProvider
+from llm4xray.agent.logging_utils import setup_logging, get_logger
+from llm4xray.agent.helpers import (
+    extract_tool_result_content, 
+    load_tool_descriptions,
+    load_system_prompt,
+    extract_tool_calls,
+    save_conversation_to_json
+)
 
-# Load environment variables with updated path
+# Load environment variables
 load_dotenv(Path(__file__).parent.parent.parent / ".env")
 
-# Setup logging
-log_dir = Path(__file__).parent / "logs"
-log_dir.mkdir(exist_ok=True)
-timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-log_file = log_dir / f"conversation_{timestamp}.log"
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.FileHandler(log_file),
-        logging.StreamHandler()
-    ]
-)
-logger = logging.getLogger("agent")
+# Set up logging
+setup_logging()
+logger = get_logger(__name__)
 
-# Define tool descriptions for the LLM
-TOOL_DESCRIPTIONS = {
-    "create_session": {
-        "description": "Creates a new session for interaction",
-        "parameters": {},
-        "returns": "Session information including session ID"
-    },
-    "list_functions": {
-        "description": "Lists all available functions in the current session",
-        "parameters": {},
-        "returns": "List of available functions"
-    },
-    "execute_function": {
-        "description": "Executes a function in the current session",
-        "parameters": {
-            "function_name": "Name of the function to execute",
-            "args": "Arguments to pass to the function (optional)",
-            "kwargs": "Keyword arguments to pass to the function (optional)"
-        },
-        "returns": "Result of the function execution"
-    }
-    # Add other tools as needed
-}
-
-# Helper function to extract text content from tool result
-def extract_tool_result_content(result):
-    """Extract user-friendly content from a CallToolResult object."""
-    try:
-        # Check if the result has content attribute
-        if hasattr(result, 'content') and result.content:
-            # Extract text from TextContent objects
-            texts = []
-            for item in result.content:
-                if hasattr(item, 'text'):
-                    texts.append(item.text)
-            
-            if texts:
-                return " ".join(texts)
-        
-        # If we couldn't extract text content, return a string representation
-        return str(result)
-    except Exception as e:
-        return f"Error extracting result content: {str(e)}"
-
-async def main():
-    # Parse command line arguments
-    import argparse
+def parse_args():
+    """Parse command line arguments"""
     parser = argparse.ArgumentParser(description="Run the agent with different LLM providers")
     parser.add_argument("--provider", choices=["anthropic", "gemini"], default="anthropic", 
                       help="LLM provider to use (default: anthropic)")
@@ -83,7 +36,21 @@ async def main():
                       help="Specific model to use (defaults to provider's default)")
     parser.add_argument("--save", action="store_true", 
                       help="Save conversation history to JSON")
-    args = parser.parse_args()
+    parser.add_argument("--prompt", default=None,
+                      help="Path to a file containing the system prompt")
+    parser.add_argument("--tool-descriptions", default=None,
+                      help="Path to a JSON file containing tool descriptions")
+    parser.add_argument("--log-file", default=None,
+                      help="Path to a custom log file")
+    return parser.parse_args()
+
+async def main():
+    # Parse command line arguments
+    args = parse_args()
+    
+    # Update logging if custom log file provided
+    if args.log_file:
+        setup_logging(log_file=args.log_file)
     
     # Setup MCP server connection
     server_script = Path(__file__).parent.parent / "mcp/interpreter_server_librechat.py"
@@ -95,25 +62,9 @@ async def main():
     
     logger.info(f"Connecting to MCP server: {server_script}")
     
-    # Create system prompt that instructs the LLM how to use tools
-    system_prompt = f"""
-    You are an AI assistant with access to external tools through a Model Context Protocol (MCP).
-    
-    Available tools:
-    {json.dumps(TOOL_DESCRIPTIONS, indent=2)}
-    
-    When you need to use a tool, output exactly one JSON object in the following format inside <tool_call></tool_call> tags:
-    
-    <tool_call>
-    {{
-        "tool": "tool_name",
-        "parameters": {{}}
-    }}
-    </tool_call>
-    
-    After receiving tool results, you should interpret them and continue the conversation.
-    Start by creating a session before using other tools.
-    """
+    # Load tool descriptions and system prompt
+    tool_descriptions = load_tool_descriptions(args.tool_descriptions)
+    system_prompt = load_system_prompt(args.prompt, tool_descriptions)
     
     # Initialize the appropriate LLM provider
     if args.provider == "anthropic":
@@ -149,18 +100,15 @@ async def main():
                 logger.info(f"Assistant: {llm_response}")
                 print(f"\nAssistant: {llm_response}")
                 
-                # Extract tool calls using regex
-                tool_call_pattern = r"<tool_call>(.*?)</tool_call>"
-                tool_calls = re.findall(tool_call_pattern, llm_response, re.DOTALL)
+                # Extract tool calls
+                tool_calls = extract_tool_calls(llm_response)
                 
                 # Process any tool calls found
                 tool_results = []
                 modified_response = llm_response
                 
-                for tool_call_str in tool_calls:
+                for tool_call in tool_calls:
                     try:
-                        # Parse the tool call JSON
-                        tool_call = json.loads(tool_call_str.strip())
                         tool_name = tool_call["tool"]
                         parameters = tool_call["parameters"]
                         
@@ -185,14 +133,12 @@ async def main():
                         })
                         
                         # Replace tool call with result in the response for display purposes
+                        tool_call_json = tool_call
+                        tool_call_str = str(tool_call_json).replace("'", '"')
                         tool_call_with_tags = f"<tool_call>{tool_call_str}</tool_call>"
                         result_text = f"[Tool '{tool_name}' was called and returned: {result_content}]"
                         modified_response = modified_response.replace(tool_call_with_tags, result_text)
                         
-                    except json.JSONDecodeError:
-                        error_msg = f"Failed to parse tool call JSON: {tool_call_str}"
-                        logger.error(error_msg)
-                        print(error_msg)
                     except Exception as e:
                         error_msg = f"Error executing tool: {str(e)}"
                         logger.error(error_msg)
@@ -245,5 +191,6 @@ async def main():
             else:
                 print("\nUse --save flag to save the conversation to a JSON file.")
 
+# Only run main if this file is executed directly, not imported
 if __name__ == "__main__":
     asyncio.run(main())
