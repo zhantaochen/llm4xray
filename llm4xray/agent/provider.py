@@ -19,7 +19,7 @@ class LLMProvider:
 
 class AnthropicProvider(LLMProvider):
     """Anthropic Claude provider"""
-    def __init__(self, system_prompt, model="claude-3-opus-20240229"):
+    def __init__(self, system_prompt, model="claude-3-5-haiku-20241022"):
         super().__init__(system_prompt)
         api_key = os.getenv("ANTHROPIC_API_KEY")
         if not api_key:

@@ -68,7 +68,7 @@ async def main():
     
     # Initialize the appropriate LLM provider
     if args.provider == "anthropic":
-        model = args.model if args.model else "claude-3-opus-20240229"
+        model = args.model if args.model else "claude-3-5-haiku-20241022"
         llm_provider = AnthropicProvider(system_prompt, model)
         logger.info(f"Using Anthropic provider with model: {model}")
     elif args.provider == "gemini":
@@ -86,7 +86,7 @@ async def main():
         logger.info(f"Available tools ({len(tools)}): {', '.join(tool_names)}")
         
         # Start conversation loop
-        user_input = "I need to start working with some tools. Can you create a session for me?"
+        user_input = "Could you follow the Test Workflow to check whether you can finish a complete exemplary experiment? Please make sure you only call one MCP tool at a time in each of your response."
         conversation_history = []
         
         try:
@@ -98,7 +98,7 @@ async def main():
                 # Get LLM response
                 llm_response = await llm_provider.generate_response(conversation_history)
                 logger.info(f"Assistant: {llm_response}")
-                print(f"\nAssistant: {llm_response}")
+                # print(f"\nAssistant: {llm_response}")
                 
                 # Extract tool calls
                 tool_calls = extract_tool_calls(llm_response)
@@ -114,8 +114,8 @@ async def main():
                         
                         logger.info(f"Executing tool: {tool_name}")
                         logger.info(f"Parameters: {parameters}")
-                        print(f"\nExecuting tool: {tool_name}")
-                        print(f"Parameters: {parameters}")
+                        # print(f"\nExecuting tool: {tool_name}")
+                        # print(f"Parameters: {parameters}")
                         
                         # Call the actual tool
                         result = await client._session.call_tool(tool_name, parameters)
@@ -123,7 +123,7 @@ async def main():
                         # Extract human-readable content from the result
                         result_content = extract_tool_result_content(result)
                         logger.info(f"Tool result: {result_content}")
-                        print(f"Tool result: {result_content}")
+                        # print(f"Tool result: {result_content}")
                         
                         # Store result for conversation history
                         tool_results.append({
@@ -149,7 +149,7 @@ async def main():
                 # Print the modified response with tool results
                 if tool_results:
                     logger.info(f"Modified response with tool results: {modified_response}")
-                    print(f"\nModified response with tool results:\n{modified_response}")
+                    # print(f"\nModified response with tool results:\n{modified_response}")
                     
                     # Add assistant response and tool results to history
                     conversation_history.append({"role": "assistant", "content": llm_response})
@@ -160,12 +160,12 @@ async def main():
                         tool_results_message += f"Tool '{result['tool_name']}' returned: {result['result']}\n"
                     
                     logger.info(f"Tool results: {tool_results_message}")
-                    conversation_history.append({"role": "user_tool", "content": tool_results_message})
+                    conversation_history.append({"role": "user", "content": tool_results_message})
                     
                     # Get LLM interpretation of tool results
                     interpretation = await llm_provider.generate_response(conversation_history)
                     logger.info(f"Assistant's interpretation of results: {interpretation}")
-                    print(f"\nAssistant's interpretation of results: {interpretation}")
+                    # print(f"\nAssistant's interpretation of results: {interpretation}")
                     conversation_history.append({"role": "assistant", "content": interpretation})
                 else:
                     # No tool calls, just add response to history
