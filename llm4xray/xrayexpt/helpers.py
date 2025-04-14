@@ -1,0 +1,115 @@
+def df_to_llm_friendly_format(df, sort_by='intensity', ascending=False, max_rows=15, precision=4):
+    """
+    Convert a diffraction data DataFrame to an LLM-friendly format,
+    properly handling the complex hkl values.
+    
+    Parameters:
+    -----------
+    df : pandas.DataFrame
+        The DataFrame with diffraction data
+    sort_by : str, default='intensity'
+        Column to sort by
+    ascending : bool, default=False
+        Sort in ascending order if True, descending if False
+    max_rows : int, default=15
+        Maximum number of rows to include
+    precision : int, default=4
+        Number of decimal places for float values
+        
+    Returns:
+    --------
+    str
+        LLM-friendly formatted output
+    """
+    import re
+    
+    # Create a copy and sort
+    df_sorted = df.copy()
+    if sort_by in df_sorted.columns:
+        df_sorted = df_sorted.sort_values(by=sort_by, ascending=ascending)
+    
+    # Limit rows
+    if max_rows and len(df_sorted) > max_rows:
+        df_display = df_sorted.head(max_rows)
+        rows_omitted = len(df_sorted) - max_rows
+    else:
+        df_display = df_sorted
+        rows_omitted = 0
+    
+    # Start building the output
+    output = []
+    
+    # Add context about the data
+    output.append(f"# Diffraction Data Table")
+    output.append(f"Table contains {len(df_sorted)} total rows, sorted by `{sort_by}` " +
+                 f"in {'ascending' if ascending else 'descending'} order.")
+    
+    if rows_omitted > 0:
+        output.append(f"Note: Showing top {max_rows} rows, {rows_omitted} rows omitted.")
+    
+    output.append("")  # Empty line
+    
+    # Define which columns to display in the main table
+    main_columns = ['tth', 'intensity', 'd_hkl']
+    if set(main_columns).issubset(df_display.columns):
+        # Generate markdown table header for main data
+        output.append("| # | " + " | ".join(main_columns) + " | hkl indices |")
+        output.append("|--:|" + "|".join([":----------:" for _ in main_columns]) + "|:----------:|")
+        
+        # Generate table rows
+        for i, (_, row) in enumerate(df_display.iterrows()):
+            # Format the basic values
+            formatted_values = []
+            for col in main_columns:
+                value = row[col]
+                if isinstance(value, float):
+                    formatted_values.append(f"{value:.{precision}f}")
+                else:
+                    formatted_values.append(str(value))
+            
+            # Handle hkl values specially
+            hkl_value = row.get('hkl', '')
+            # # Clean and format hkl value
+            hkl_formatted = str(hkl_value).replace("\n", ";")
+            # Add row to table
+            output.append(f"| {i+1} | " + " | ".join(formatted_values) + f" | {hkl_formatted} |")
+    
+    # Add summary statistics
+    output.append("")  # Empty line
+    output.append("## Summary Statistics")
+    
+    # Summarize numerical columns
+    numeric_cols = [col for col in df_sorted.columns if col in ['tth', 'intensity', 'd_hkl']]
+    if numeric_cols:
+        output.append("### Key Values")
+        
+        stats_table = ["| Statistic | " + " | ".join(numeric_cols) + " |",
+                       "|:----------|" + "|".join([":----------:" for _ in numeric_cols]) + "|"]
+        
+        # Add key statistics
+        for stat in ['min', 'max', 'mean']:
+            if stat == 'min':
+                values = [f"{df_sorted[col].min():.{precision}f}" for col in numeric_cols]
+            elif stat == 'max':
+                values = [f"{df_sorted[col].max():.{precision}f}" for col in numeric_cols]
+            elif stat == 'mean':
+                values = [f"{df_sorted[col].mean():.{precision}f}" for col in numeric_cols]
+            
+            stats_table.append(f"| {stat} | " + " | ".join(values) + " |")
+        
+        output.extend(stats_table)
+    
+    # Add explanation for the table columns
+    output.append("")
+    output.append("## Column Descriptions")
+    output.append("- **tth**: Two-theta angle (in degrees)")
+    output.append("- **intensity**: Relative intensity of the diffraction peak")
+    output.append("- **d_hkl**: Interplanar spacing (in Angstroms)")
+    output.append("- **hkl indices**: Miller indices representing crystallographic planes [h k l]")
+    
+    # Return the complete output as a string
+    return "\n".join(output)
+
+# Example usage in Jupyter:
+# from IPython.display import display, Markdown
+# display(Markdown(df_to_llm_friendly_format(your_df)))

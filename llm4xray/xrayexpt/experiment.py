@@ -7,6 +7,7 @@ from llm4xray.xrayexpt.sample import Sample
 from llm4xray.xrayexpt.xrd import TorchXRDCalculator
 from llm4xray.xrayexpt.image import DetectorImage
 from llm4xray.xrayexpt.roi import ROI
+from llm4xray.xrayexpt.helpers import df_to_llm_friendly_format
 
 from diffcalc.hkl.calc import HklCalculation
 from diffcalc.hkl.constraints import Constraints
@@ -330,6 +331,30 @@ class XrayExperiment:
         }
         return self
     
+    def get_peaks(self, sort_by='intensity', ascending=False, max_rows=None, max_hkl_length=None):
+        """
+        Convert a pandas DataFrame of available peaks to a markdown table string, with sorting options.
+        
+        Parameters:
+        -----------
+        sort_by : str, default='none'
+            Column to sort by. Common options are 'intensity' or 'tth'.
+        ascending : bool, default=False
+            Sort in ascending order if True, descending if False.
+        max_rows : int, optional
+            Maximum number of rows to include in the markdown table.
+        max_hkl_length : int, optional
+            Maximum length of hkl column contents to display. If None, displays full content.
+            
+        Returns:
+        --------
+        str
+            Markdown formatted table string with available structural peak information.
+        """
+        return df_to_llm_friendly_format(
+            self.xrd_calc_torch.xrd_peaks,
+        )
+
     def pa(self):
         """ Print All the parameters of the experiment 
         
