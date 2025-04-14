@@ -12,12 +12,29 @@ from llm4xray.agent.logging_utils import get_logger
 
 # Create a logger for this module
 logger = get_logger(__name__)
-
 def extract_tool_result_content(result):
     """Extract user-friendly content from a CallToolResult object."""
     try:
         # Check if the result has content attribute
         if hasattr(result, 'content') and result.content:
+            # Look for image content
+            has_image = False
+            image_references = []
+            
+            for item in result.content:
+                # Check if this is an image content item
+                if (hasattr(item, 'type') and item.type == 'image') or 'ImageContent' in str(item):
+                    has_image = True
+                    image_ref = handle_image_content(item, getattr(result, 'tool', 'unknown_tool'))
+                    image_references.append(image_ref)
+            
+            if has_image:
+                # Return references to the images instead of raw data
+                if len(image_references) == 1:
+                    return image_references[0]
+                else:
+                    return f"Multiple images returned: {', '.join(image_references)}"
+            
             # Extract text from TextContent objects
             texts = []
             for item in result.content:
@@ -32,6 +49,72 @@ def extract_tool_result_content(result):
     except Exception as e:
         logger.error(f"Error extracting result content: {str(e)}")
         return f"Error extracting result content: {str(e)}"
+
+def handle_image_content(image_item, tool_name):
+    """
+    Handles image content from a tool result, saving the image to disk
+    and returning a reference to it.
+    
+    Args:
+        image_item: The image content item from the tool result
+        tool_name: Name of the tool that generated the image
+        
+    Returns:
+        str: A reference to the saved image
+    """
+    import base64
+    import re
+    from PIL import Image
+    import io
+    
+    try:
+        # Create images directory
+        images_dir = Path(__file__).parent / "images"
+        images_dir.mkdir(exist_ok=True)
+        
+        # Generate a unique filename
+        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        filename = f"{tool_name}_{timestamp}.png"
+        filepath = images_dir / filename
+        
+        # Extract the base64 data
+        image_data = None
+        if hasattr(image_item, 'data'):
+            image_data = image_item.data
+        else:
+            # Try to extract base64 data from string representation
+            content_str = str(image_item)
+            base64_pattern = r'data=[\'"]([A-Za-z0-9+/=]+)[\'"]'
+            match = re.search(base64_pattern, content_str)
+            if match:
+                image_data = match.group(1)
+        
+        if not image_data:
+            return f"[Image reference (could not extract data)]"
+        
+        # Save the image
+        try:
+            # Try to decode as base64
+            image_bytes = base64.b64decode(image_data)
+            image = Image.open(io.BytesIO(image_bytes))
+            image.save(filepath)
+            logger.info(f"Saved image to {filepath}")
+            
+            # Generate a brief description
+            width, height = image.size
+            format_name = image.format if hasattr(image, 'format') else "Unknown"
+            
+            return f"[Image saved to {filepath} ({width}x{height} {format_name})]"
+        except Exception as e:
+            logger.error(f"Error saving image: {e}")
+            # Try direct save as fallback
+            with open(filepath, 'wb') as f:
+                f.write(base64.b64decode(image_data))
+            return f"[Image saved to {filepath}]"
+            
+    except Exception as e:
+        logger.error(f"Error handling image content: {e}")
+        return f"[Image reference (processing error: {str(e)})]"
 
 def load_tool_descriptions(custom_path=None):
     """
@@ -130,7 +213,7 @@ def load_system_prompt(prompt_path=None, tool_descriptions=None):
             }}
             </tool_call>
             ```
-            
+
             After receiving tool results, you should interpret them and continue the conversation.
             Start by creating a session before using other tools.
             """

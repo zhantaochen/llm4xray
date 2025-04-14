@@ -106,7 +106,7 @@ async def main():
                 # Process any tool calls found
                 tool_results = []
                 modified_response = llm_response
-                
+
                 for tool_call in tool_calls:
                     try:
                         tool_name = tool_call["tool"]
@@ -114,8 +114,6 @@ async def main():
                         
                         logger.info(f"Executing tool: {tool_name}")
                         logger.info(f"Parameters: {parameters}")
-                        # print(f"\nExecuting tool: {tool_name}")
-                        # print(f"Parameters: {parameters}")
                         
                         # Call the actual tool
                         result = await client._session.call_tool(tool_name, parameters)
@@ -123,20 +121,44 @@ async def main():
                         # Extract human-readable content from the result
                         result_content = extract_tool_result_content(result)
                         logger.info(f"Tool result: {result_content}")
-                        # print(f"Tool result: {result_content}")
                         
-                        # Store result for conversation history
-                        tool_results.append({
+                        # Check if this is an image result
+                        is_image_result = "[Image saved to" in result_content
+                        
+                        # Store result for conversation history - with special handling for images
+                        tool_result = {
                             "tool_name": tool_name,
                             "parameters": parameters,
                             "result": result_content
-                        })
+                        }
+                        
+                        # For image results, add additional metadata if available
+                        if is_image_result:
+                            # Extract path from result content
+                            import re
+                            path_match = re.search(r"\[Image saved to ([^\]]+)", result_content)
+                            if path_match:
+                                image_path = path_match.group(1).strip()
+                                if Path(image_path).exists():
+                                    # Add image analysis to the tool result
+                                    from llm4xray.agent.helpers import analyze_image_content
+                                    analysis = analyze_image_content(image_path)
+                                    tool_result["image_metadata"] = analysis
+                        
+                        tool_results.append(tool_result)
                         
                         # Replace tool call with result in the response for display purposes
                         tool_call_json = tool_call
                         tool_call_str = str(tool_call_json).replace("'", '"')
                         tool_call_with_tags = f"<tool_call>{tool_call_str}</tool_call>"
-                        result_text = f"[Tool '{tool_name}' was called and returned: {result_content}]"
+                        
+                        # Create a token-efficient result message
+                        if is_image_result:
+                            result_text = f"[Tool '{tool_name}' was called and returned an image]"
+                        else:
+                            # For non-image results, include the full result content
+                            result_text = f"[Tool '{tool_name}' was called and returned: {result_content}]"
+                            
                         modified_response = modified_response.replace(tool_call_with_tags, result_text)
                         
                     except Exception as e:
@@ -145,19 +167,32 @@ async def main():
                         import traceback
                         traceback.print_exc()
                         logger.error(traceback.format_exc())
-                
+
                 # Print the modified response with tool results
                 if tool_results:
                     logger.info(f"Modified response with tool results: {modified_response}")
-                    # print(f"\nModified response with tool results:\n{modified_response}")
                     
                     # Add assistant response and tool results to history
                     conversation_history.append({"role": "assistant", "content": llm_response})
                     
-                    # Add tool results to history
+                    # Add tool results to history - with efficient handling of images
                     tool_results_message = "Tool results:\n"
                     for result in tool_results:
-                        tool_results_message += f"Tool '{result['tool_name']}' returned: {result['result']}\n"
+                        # Check if this is an image result
+                        is_image_result = "[Image saved to" in result["result"]
+                        
+                        if is_image_result and "image_metadata" in result:
+                            # Use a token-efficient description instead of raw image data
+                            metadata = result["image_metadata"]
+                            tool_results_message += (
+                                f"Tool '{result['tool_name']}' returned an image: "
+                                f"{metadata.get('description', 'Image data')}. "
+                                f"Dimensions: {metadata.get('dimensions', 'unknown')}. "
+                                f"Format: {metadata.get('format', 'unknown')}.\n"
+                            )
+                        else:
+                            # For non-image results, include the full result
+                            tool_results_message += f"Tool '{result['tool_name']}' returned: {result['result']}\n"
                     
                     logger.info(f"Tool results: {tool_results_message}")
                     conversation_history.append({"role": "user", "content": tool_results_message})
@@ -165,7 +200,6 @@ async def main():
                     # Get LLM interpretation of tool results
                     interpretation = await llm_provider.generate_response(conversation_history)
                     logger.info(f"Assistant's interpretation of results: {interpretation}")
-                    # print(f"\nAssistant's interpretation of results: {interpretation}")
                     conversation_history.append({"role": "assistant", "content": interpretation})
                 else:
                     # No tool calls, just add response to history
