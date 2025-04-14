@@ -64,7 +64,13 @@ class DiffractometerStatus:
         phi_range: tuple = (-180.0, 180.0),
         chi_range: tuple = (-180.0, 180.0),
         eta_range: tuple = (-180.0, 180.0),
-        mu_range: tuple = (-180.0, 180.0)
+        mu_range: tuple = (-180.0, 180.0),
+        delta_sigma: float = 0.0,  # misalignment for delta, basically adding a fixed random value ~ N(0, sigma_delta)
+        nu_sigma: float = 0.0,     # misalignment for nu
+        phi_sigma: float = 0.0,    # misalignment for phi
+        chi_sigma: float = 0.0,    # misalignment for chi
+        eta_sigma: float = 0.0,    # misalignment for eta
+        mu_sigma: float = 0.0,     # misalignment for mu
     ):
         self._distance = distance
         self._delta = delta
@@ -81,7 +87,16 @@ class DiffractometerStatus:
         self.chi_range = chi_range
         self.eta_range = eta_range
         self.mu_range = mu_range
+
+        # Generate fixed misalignment values during initialization
+        self.delta_diff = np.random.normal(0, delta_sigma) if delta_sigma > 0 else 0.0
+        self.nu_diff = np.random.normal(0, nu_sigma) if nu_sigma > 0 else 0.0
+        self.phi_diff = np.random.normal(0, phi_sigma) if phi_sigma > 0 else 0.0
+        self.chi_diff = np.random.normal(0, chi_sigma) if chi_sigma > 0 else 0.0
+        self.eta_diff = np.random.normal(0, eta_sigma) if eta_sigma > 0 else 0.0
+        self.mu_diff = np.random.normal(0, mu_sigma) if mu_sigma > 0 else 0.0
     
+    # Property getters/setters for the nominal angles (what users see)
     @property
     def distance(self):
         return self._distance
@@ -130,10 +145,30 @@ class DiffractometerStatus:
     @mu.setter
     def mu(self, value):
         self._mu = float(clamp_value(wrap_angle(value), *self.mu_range))
-
+    
+    # Private methods to get the actual angles (with misalignments applied)
+    def _actual_delta(self):
+        return self._delta + self.delta_diff
+    
+    def _actual_nu(self):
+        return self._nu + self.nu_diff
+    
+    def _actual_phi(self):
+        return self._phi + self.phi_diff
+    
+    def _actual_chi(self):
+        return self._chi + self.chi_diff
+    
+    def _actual_eta(self):
+        return self._eta + self.eta_diff
+    
+    def _actual_mu(self):
+        return self._mu + self.mu_diff
+    
+    # Modified rotation matrix properties that use the actual angles with misalignments
     @property
     def R_nu(self):
-        nu = torch.tensor(self.nu).deg2rad()
+        nu = torch.tensor(self._actual_nu()).deg2rad()
         R_nu = torch.tensor([
             [1.0, 0.0, 0.0],
             [0.0, torch.cos(nu), -torch.sin(nu)],
@@ -143,7 +178,7 @@ class DiffractometerStatus:
     
     @property
     def R_delta(self):
-        delta = torch.tensor(self.delta).deg2rad()
+        delta = torch.tensor(self._actual_delta()).deg2rad()
         R_delta = torch.tensor([
             [ torch.cos(delta), torch.sin(delta), 0.0],
             [-torch.sin(delta), torch.cos(delta), 0.0],
@@ -158,7 +193,7 @@ class DiffractometerStatus:
     
     @property
     def R_phi(self):
-        phi = torch.tensor(self.phi).deg2rad()
+        phi = torch.tensor(self._actual_phi()).deg2rad()
         R_phi = torch.tensor([
             [ torch.cos(phi), torch.sin(phi), 0.0],
             [-torch.sin(phi), torch.cos(phi), 0.0],
@@ -168,7 +203,7 @@ class DiffractometerStatus:
     
     @property
     def R_chi(self):
-        chi = torch.tensor(self.chi).deg2rad()
+        chi = torch.tensor(self._actual_chi()).deg2rad()
         R_chi = torch.tensor([
             [ torch.cos(chi), 0.0, torch.sin(chi)],
             [0.0, 1.0, 0.0],
@@ -178,7 +213,7 @@ class DiffractometerStatus:
     
     @property
     def R_eta(self):
-        eta = torch.tensor(self.eta).deg2rad()
+        eta = torch.tensor(self._actual_eta()).deg2rad()
         R_eta = torch.tensor([
             [ torch.cos(eta), torch.sin(eta), 0.0],
             [-torch.sin(eta), torch.cos(eta), 0.0],
@@ -188,7 +223,7 @@ class DiffractometerStatus:
     
     @property
     def R_mu(self):
-        mu = torch.tensor(self.mu).deg2rad()
+        mu = torch.tensor(self._actual_mu()).deg2rad()
         R_mu = torch.tensor([
             [1.0, 0.0, 0.0],
             [0.0, torch.cos(mu), -torch.sin(mu)],
@@ -198,7 +233,6 @@ class DiffractometerStatus:
     
     @property
     def R_sample(self):
-        # return torch.matmul(torch.matmul(torch.matmul(self.R_phi, self.R_chi), self.R_eta), self.R_mu)
         return torch.matmul(self.R_mu, torch.matmul(self.R_eta, torch.matmul(self.R_chi, self.R_phi)))
 
     def get_q_vectors_sample(self, cur_q_vectors):
@@ -234,8 +268,18 @@ class Diffractometer(torch.nn.Module):
         chi = detector_params.get('chi', 0.0)
         eta = detector_params.get('eta', 0.0)
         mu = detector_params.get('mu', 0.0)
+
+        delta_sigma = detector_params.get('delta_sigma', 0.0)
+        nu_sigma = detector_params.get('nu_sigma', 0.0)
+        phi_sigma = detector_params.get('phi_sigma', 0.0)
+        chi_sigma = detector_params.get('chi_sigma', 0.0)
+        eta_sigma = detector_params.get('eta_sigma', 0.0)
+        mu_sigma = detector_params.get('mu_sigma', 0.0)
+
         self.diff_status = DiffractometerStatus(
-            distance=distance, delta=delta, nu=nu, phi=phi, chi=chi, eta=eta, mu=mu
+            distance=distance, delta=delta, nu=nu, phi=phi, chi=chi, eta=eta, mu=mu,
+            delta_sigma=delta_sigma, nu_sigma=nu_sigma, phi_sigma=phi_sigma,
+            chi_sigma=chi_sigma, eta_sigma=eta_sigma, mu_sigma=mu_sigma,
         )
 
         self.beam_stop_radius = detector_params.get('beam_stop_radius', 3.0) # mm
@@ -352,15 +396,3 @@ class Diffractometer(torch.nn.Module):
     
     def visualize_detector_q_vectors(self,):
         return visualize_detector_q_vectors_mpl(self.cur_q_vectors_sample.detach().cpu().numpy())
-    
-    # def visualize_detector_q_vectors_by_axis(self, axis='x', show=True):
-    #     if axis == 'x':
-    #         axis_idx = 0
-    #     elif axis == 'y':
-    #         axis_idx = 1
-    #     elif axis == 'z':
-    #         axis_idx = 2
-    #     return visualize_detector_q_vectors_by_axis(self.cur_q_vectors_sample.detach().cpu().numpy()[...,axis_idx], show=show)
-
-    # def visualize_detector_q_vectors(self, show=True):
-    #     return visualize_detector_q_vectors(self.cur_q_vectors_sample.detach().cpu().numpy(), show=show)

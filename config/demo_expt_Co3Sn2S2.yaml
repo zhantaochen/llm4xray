@@ -31,4 +31,10 @@ diffractometer:
   beam_stop_radius: 3.0 # mm
   beam_stop_distance: 360 # mm
 
-
+  # misalignment
+  delta_sigma: 2.0 # degrees
+  nu_sigma: 2.0 # degrees
+  phi_sigma: 2.0 # degrees
+  chi_sigma: 2.0 # degrees
+  eta_sigma: 2.0 # degrees
+  mu_sigma: 2.0 # degrees

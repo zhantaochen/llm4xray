@@ -19,7 +19,12 @@ import pandas as pd
 
 class XrayExperiment:
     
-    def __init__(self, beam_params: dict=None, diffractometer_params: dict=None, sample_params: dict=None):
+    def __init__(
+            self, 
+            beam_params: dict=None, 
+            diffractometer_params: dict=None, 
+            sample_params: dict=None,
+    ):
         self._default_beam_params = {
             'energy': 1.0, # keV
             'wavelength': None, # Angstrom
