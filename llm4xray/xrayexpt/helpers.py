@@ -40,7 +40,7 @@ def df_to_llm_friendly_format(df, sort_by='intensity', ascending=False, max_rows
     output = []
     
     # Add context about the data
-    output.append(f"# Diffraction Data Table")
+    output.append(f"## Diffraction Data Table")
     output.append(f"Table contains {len(df_sorted)} total rows, sorted by `{sort_by}` " +
                  f"in {'ascending' if ascending else 'descending'} order.")
     
@@ -76,12 +76,12 @@ def df_to_llm_friendly_format(df, sort_by='intensity', ascending=False, max_rows
     
     # Add summary statistics
     output.append("")  # Empty line
-    output.append("## Summary Statistics")
+    output.append("### Summary Statistics")
     
     # Summarize numerical columns
     numeric_cols = [col for col in df_sorted.columns if col in ['tth', 'intensity', 'd_hkl']]
     if numeric_cols:
-        output.append("### Key Values")
+        output.append("#### Key Values")
         
         stats_table = ["| Statistic | " + " | ".join(numeric_cols) + " |",
                        "|:----------|" + "|".join([":----------:" for _ in numeric_cols]) + "|"]
@@ -101,11 +101,11 @@ def df_to_llm_friendly_format(df, sort_by='intensity', ascending=False, max_rows
     
     # Add explanation for the table columns
     output.append("")
-    output.append("## Column Descriptions")
+    output.append("### Column Descriptions")
     output.append("- **tth**: Two-theta angle (in degrees)")
     output.append("- **intensity**: Relative intensity of the diffraction peak")
     output.append("- **d_hkl**: Interplanar spacing (in Angstroms)")
-    output.append("- **hkl indices**: Miller indices representing crystallographic planes [h k l]")
+    output.append("- **hkl indices**: Miller indices representing structural peaks [h k l]")
     
     # Return the complete output as a string
     return "\n".join(output)

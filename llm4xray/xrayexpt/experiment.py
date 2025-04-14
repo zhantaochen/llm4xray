@@ -331,7 +331,51 @@ class XrayExperiment:
         }
         return self
     
-    def get_peaks(self, sort_by='intensity', ascending=False, max_rows=None, max_hkl_length=None):
+    def get_sample_information(self, **kwargs):
+        """
+        Get basic sample structure and peak information.
+        
+        Parameters:
+        -----------
+        sort_by : str, default='none'
+            Column to sort by. Common options are 'intensity' or 'tth'.
+        ascending : bool, default=False
+            Sort in ascending order if True, descending if False.
+        max_rows : int, optional
+            Maximum number of rows to include in the markdown table.
+        precision : int, optional
+            Maximum precision for float values.
+            
+        Returns:
+        --------
+        str
+            Markdown formatted string with available structure and peak information.
+        """
+        sample_info = self.sample.structure_info
+        peak_info = self.list_peaks(**kwargs)
+        # Combine them with proper section headers
+        combined_info = "# XRD Analysis Results\n\n"
+        
+        # Add sample structure section
+        combined_info += "## Sample Structure Information\n"
+        combined_info += "```\n" + sample_info + "\n```\n\n"
+        
+        # Add divider
+        combined_info += "---\n\n"
+        
+        # Add peaks section
+        combined_info += "## Diffraction Peak Analysis\n\n"
+        combined_info += peak_info
+        
+        # Add footer with usage hints
+        combined_info += "\n\n---\n"
+        combined_info += "_Note: This data combines the crystal structure parameters with calculated diffraction peaks. " 
+        combined_info += "The 'tth' values represent the two-theta angles where diffraction peaks occur, while 'intensity' " 
+        combined_info += "indicates the relative strength of each peak._"
+        
+        return combined_info
+    
+    def list_peaks(self, sort_by='intensity', ascending=False, max_rows=15, precision=4):
         """
         Convert a pandas DataFrame of available peaks to a markdown table string, with sorting options.
         
@@ -343,8 +387,8 @@ class XrayExperiment:
             Sort in ascending order if True, descending if False.
         max_rows : int, optional
             Maximum number of rows to include in the markdown table.
-        max_hkl_length : int, optional
-            Maximum length of hkl column contents to display. If None, displays full content.
+        precision : int, optional
+            Maximum precision for float values.
             
         Returns:
         --------
@@ -353,6 +397,10 @@ class XrayExperiment:
         """
         return df_to_llm_friendly_format(
             self.xrd_calc_torch.xrd_peaks,
+            sort_by=sort_by,
+            ascending=ascending,
+            max_rows=max_rows,
+            precision=precision,
         )
 
     def pa(self):
