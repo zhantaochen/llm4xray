@@ -1,3 +1,6 @@
+import torch
+import numpy as np
+
 def df_to_llm_friendly_format(df, sort_by='intensity', ascending=False, max_rows=15, precision=4):
     """
     Convert a diffraction data DataFrame to an LLM-friendly format,
@@ -109,7 +112,3 @@ def df_to_llm_friendly_format(df, sort_by='intensity', ascending=False, max_rows
     
     # Return the complete output as a string
     return "\n".join(output)
-
-# Example usage in Jupyter:
-# from IPython.display import display, Markdown
-# display(Markdown(df_to_llm_friendly_format(your_df)))

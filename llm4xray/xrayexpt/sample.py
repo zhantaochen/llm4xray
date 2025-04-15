@@ -4,6 +4,8 @@ from pymatgen.core.structure import Structure, Lattice
 import os
 from pathlib import Path
 
+import scipy.spatial.transform
+
 # Get the absolute path of the current script
 script_path = Path(__file__).resolve()
 
@@ -27,7 +29,7 @@ class Sample:
     def __init__(
         self,
         structure: Structure | str = None,
-        orientation: np.ndarray = None,
+        orientation: dict = None,
         size: tuple = None,
     ):
         if structure is None:
@@ -43,6 +45,10 @@ class Sample:
         
         if orientation is None:
             orientation = np.eye(3)
+        else:
+            orientation = scipy.spatial.transform.Rotation.from_euler(orientation['convention'], 
+                                                                      np.deg2rad(orientation['angles'])
+                                                                      ).as_matrix()
         self.orientation = orientation
         
         if size is None:
@@ -103,20 +109,20 @@ class Sample:
         orientation_str = "\n".join(
             [" ".join(f"{val:10.4f}" for val in row) for row in self.orientation]
         )
-        # info = (
-        #     "Sample Parameters:\n"
-        #     "-------------------\n"
-        #     f"Structure:\n{self.structure}\n\n"
-        #     "Orientation Matrix:\n"
-        #     f"{orientation_str}\n\n"
-        #     f"Size (mm): {self.size}\n"
-        #     f"Volume (mm³): {self.volume:.2f}\n"
-        # )
         info = (
             "Sample Parameters:\n"
             "-------------------\n"
             f"Structure:\n{self.structure}\n\n"
+            "Orientation Matrix:\n"
+            f"{orientation_str}\n\n"
             f"Size (mm): {self.size}\n"
             f"Volume (mm³): {self.volume:.2f}\n"
         )
+        # info = (
+        #     "Sample Parameters:\n"
+        #     "-------------------\n"
+        #     f"Structure:\n{self.structure}\n\n"
+        #     f"Size (mm): {self.size}\n"
+        #     f"Volume (mm³): {self.volume:.2f}\n"
+        # )
         return info

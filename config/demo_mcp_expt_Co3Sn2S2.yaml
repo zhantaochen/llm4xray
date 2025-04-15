@@ -7,7 +7,9 @@ beam:
 
 sample:
   structure: ${oc.env:PROJECT_ROOT}/mp-19807.cif
-  orientation: none
+  orientation: 
+    angles: [30.0, 0.0, 0.0]
+    convention: 'ZYX'
   size: [1.5, 1.5, 0.05] # mm of FWHM
 
 diffractometer:

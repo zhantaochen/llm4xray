@@ -40,7 +40,7 @@ class XrayExperiment:
         }
         self._default_sample_params = {
             'structure': None,
-            'orientation': np.eye(3),
+            'orientation': None,
             'size': (1.0, 1.0, 1.0), # mm
         }
         
@@ -69,6 +69,7 @@ class XrayExperiment:
     def _setup_diffractometer(self):
         self.diffractometer = Diffractometer(
             detector_params=self.diffractometer_params,
+            sample_orientation=self.sample.orientation,
             wavelength=self.beam.wavelength,
         )
     
@@ -95,8 +96,8 @@ class XrayExperiment:
 
     def setup(self):
         self._setup_beam()
-        self._setup_diffractometer()
         self._setup_sample()
+        self._setup_diffractometer()
         self.xrd_calc_torch = TorchXRDCalculator(
             structure=self.sample.structure, wavelength=self.beam.wavelength,
         )

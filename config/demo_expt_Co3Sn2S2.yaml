@@ -7,7 +7,10 @@ beam:
 
 sample:
   structure: llm4xray/xrayexpt/assets/mp-19807.cif
-  orientation: 'none'
+  # orientation: null
+  orientation: 
+    angles: [37.0, 0.0, 0.0]
+    convention: 'ZYX'
   size: [1.5, 1.5, 0.05] # mm of FWHM
 
 diffractometer:
@@ -18,23 +21,23 @@ diffractometer:
   distance: 400
 
   # initial orientation of the sample
-  phi: 0.0
-  chi: 0.0
+  phi: -17
+  chi: 90.0
   eta: 0.0
-  mu: 21.0
+  mu: 17.0
 
   # initial orientation of the detector
   delta: 0.0
-  nu: 43.0
+  nu: 35.0
 
   # beam stop
   beam_stop_radius: 3.0 # mm
   beam_stop_distance: 360 # mm
 
   # misalignment
-  delta_sigma: 2.0 # degrees
-  nu_sigma: 2.0 # degrees
-  phi_sigma: 2.0 # degrees
-  chi_sigma: 2.0 # degrees
-  eta_sigma: 2.0 # degrees
-  mu_sigma: 2.0 # degrees
+  # delta_sigma: 2.0 # degrees
+  # nu_sigma: 2.0 # degrees
+  # phi_sigma: 2.0 # degrees
+  # chi_sigma: 2.0 # degrees
+  # eta_sigma: 2.0 # degrees
+  # mu_sigma: 2.0 # degrees

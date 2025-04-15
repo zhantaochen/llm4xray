@@ -235,8 +235,16 @@ class DiffractometerStatus:
     def R_sample(self):
         return torch.matmul(self.R_mu, torch.matmul(self.R_eta, torch.matmul(self.R_chi, self.R_phi)))
 
-    def get_q_vectors_sample(self, cur_q_vectors):
-        return torch.matmul(cur_q_vectors, self.R_sample)
+    # def get_q_vectors_sample(self, cur_q_vectors):
+    #     return torch.matmul(cur_q_vectors, self.R_sample)
+    def get_q_vectors_sample(self, cur_q_vectors, R_U=None):
+        if R_U is None:
+            R_sample = self.R_sample
+        else:
+            # Basically attaching the U matrix to the M@H@X@Phi matrix
+            # so it is now R_sample = M @ H @ X @ Phi @ U
+            R_sample = torch.matmul(self.R_sample, R_U.to(self.R_sample))
+        return torch.matmul(cur_q_vectors, R_sample)
 
 @dataclass
 class Detector:
@@ -246,11 +254,16 @@ class Detector:
     size_z: float = 100.0
 
 class Diffractometer(torch.nn.Module):
-    def __init__(self, detector_params, wavelength=1.0):
+    def __init__(self, detector_params, sample_orientation=None, wavelength=1.0):
         super().__init__()
         
         self.register_buffer('ki_direction', torch.tensor([0.0, 1.0, 0.0]))
         self._wavelength = wavelength
+
+        if sample_orientation is None:
+            self.register_buffer('R_U', torch.eye(3))
+        else:
+            self.register_buffer('R_U', torch.tensor(sample_orientation).float().T)
 
         self.detector_params = detector_params
         
@@ -386,7 +399,7 @@ class Diffractometer(torch.nn.Module):
         # compute the mask for the beam stop
         self.set_beam_stop(self.cur_kf_direction)
 
-        self.cur_q_vectors_sample = self.diff_status.get_q_vectors_sample(self.cur_q_vectors)
+        self.cur_q_vectors_sample = self.diff_status.get_q_vectors_sample(self.cur_q_vectors, R_U=self.R_U)
 
     def visualize_detector_position(self, show=True):
         return visualize_detector_position(self.cur_r_3d.detach().cpu().numpy(), 
