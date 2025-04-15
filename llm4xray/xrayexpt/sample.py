@@ -25,6 +25,20 @@ print("Absolute parent path:", absolute_parent)
 
 dummy_structure = Structure.from_file(os.path.join(absolute_parent, "assets", "mp-19807.cif"))
 
+def process_angles(orientation_config):
+    angles = []
+    for angle in orientation_config['angles']:
+        if angle == 'random':
+            # Generate a random angle between 0 and 360 degrees
+            angles.append(np.random.uniform(0, 360))
+        elif isinstance(angle, (int, float)):
+            angles.append(angle)
+        else:
+            # Optional: handle other unexpected types
+            raise ValueError(f"Unexpected angle type: {type(angle)}. Expected 'random', int, or float.")
+    
+    return np.array(angles)
+
 class Sample:
     def __init__(
         self,
@@ -46,8 +60,9 @@ class Sample:
         if orientation is None:
             orientation = np.eye(3)
         else:
+            angles_deg = process_angles(orientation)
             orientation = scipy.spatial.transform.Rotation.from_euler(orientation['convention'], 
-                                                                      np.deg2rad(orientation['angles'])
+                                                                      np.deg2rad(angles_deg)
                                                                       ).as_matrix()
         self.orientation = orientation
         

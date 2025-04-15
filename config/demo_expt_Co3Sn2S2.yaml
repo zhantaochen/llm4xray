@@ -9,7 +9,7 @@ sample:
   structure: llm4xray/xrayexpt/assets/mp-19807.cif
   # orientation: null
   orientation: 
-    angles: [37.0, 0.0, 0.0]
+    angles: ['random', 0.0, 0.0]
     convention: 'ZYX'
   size: [1.5, 1.5, 0.05] # mm of FWHM
 
