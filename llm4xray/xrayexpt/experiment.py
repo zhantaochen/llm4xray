@@ -318,7 +318,7 @@ class XrayExperiment:
             scan_params (list): list of scan parameters
             scan_results (list): list of scan results
         """
-        scan_params = np.linspace(scan_start, scan_end, num_points).tolist()
+        scan_params = np.linspace(scan_start, scan_end, num_points).astype('float').tolist()
         scan_results = []
         for param_value in scan_params:
             self.umv(**{param: param_value})
