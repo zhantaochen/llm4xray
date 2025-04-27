@@ -4,6 +4,13 @@
       "parameters": {},
       "returns": "Session information including session ID"
     },
+    "close_session": {
+      "description": "Closes an existing session and cleans up its resources",
+      "parameters": {
+        "session_id": "ID of the session to close"
+      },
+      "returns": "Message indicating whether the session was successfully closed"
+    },
     "list_sessions": {
       "description": "Lists all active sessions",
       "parameters": {},

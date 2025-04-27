@@ -42,6 +42,7 @@ You may use the MCP tool `call_method` to make use of the `expt.get_sample_infor
 ```
  
 ## Diffractometer
+- Diffractometer angles might subject to slight misalignments, so be careful that the actual angles might be difference from the nominal angles that the instrument provides.
 - Lab coordinate frame:
     - Incident beam direction: $y$-axis, $\mathbf{e}_{y}=[0,1,0]^\top$
     - Upwards from ground: $x$-axis, $\mathbf{e}_{x}=[1,0,0]^\top$
@@ -74,6 +75,13 @@ You may use the MCP tool `call_method` to make use of the `expt.get_sample_infor
       "description": "Creates a new session with its own global state",
       "parameters": {},
       "returns": "Session information including session ID"
+    },
+    "close_session": {
+      "description": "Closes an existing session and cleans up its resources",
+      "parameters": {
+        "session_id": "ID of the session to close"
+      },
+      "returns": "Message indicating whether the session was successfully closed"
     },
     "list_sessions": {
       "description": "Lists all active sessions",
@@ -277,7 +285,7 @@ Available options are listed below:
         """
     ```
 
-- You can use the method `expt.ca(hkl, constraints)` to calculate options (similarly, use the `call_method` MCP tool). Only after you have successfully calculated the UB matrix using the `calc_ub` method above, you can continue to this step next. The function description is attached:
+- You can use the method `expt.ca(hkl, constraints)` to calculate options (similarly, use the `call_method` MCP tool). Only after you have successfully calculated the UB matrix using the `calc_ub` method above, you can continue to this step next. Notice that you need provide three angle constraints. The function description is attached:
     ```
     def ca(self, hkl: tuple, constraints: dict=None):
         """
@@ -293,6 +301,26 @@ Available options are listed below:
                 
         Returns:
             info (str): the calculated angles of the reflection or an error message
+        """
+    ```
+
+- You can use the method `expt.calculate_chi_angle(hkl, surface_normal)` to calculate the relative angle between the given peak (H, K, L) and the surface normal. The function description is attached for your reference:
+    ```python
+    def calculate_chi_angle(recip_lattice, hkl, surface_normal=(0,0,1)):
+        """
+        Calculate the angle (chi) between a reciprocal lattice vector and a surface normal
+        
+        Parameters:
+        -----------
+        hkl : tuple or list
+            Miller indices (H,K,L) of the target peak
+        surface_normal : tuple or list
+            Miller indices of the surface normal direction (default: [0,0,1])
+            
+        Returns:
+        --------
+        float
+            The angle in degrees between the two directions
         """
     ```
 
@@ -359,3 +387,4 @@ Available options are listed below:
 - The diffractometer may have some misalignments, i.e., the actual angles are slightly different from the nominal angles.
 - **VERY IMPORTANT**: After obtaining detector images, always check if you can see peaks that you are expecting inside, be careful about hot pixels.
 - **VERY IMPORTANT**: Whenever adding diffractometer status as a reference reflection, always check whether the desired peak exists and if it is centered in the detector image.
+- When doing large scan ranges, make sure you request enough number of points. For example, scanning `phi` from 0 to 360 degrees should use at least 180 points. 

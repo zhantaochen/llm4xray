@@ -28,40 +28,6 @@ mcp = FastMCP("Python Interpreter")
 # Global state to store user sessions and objects
 sessions = {}
 
-# # Helper function to convert arrays to images
-# def array_to_image(array_data, colormap='viridis', dpi=100):
-#     """Convert a numpy array to an image."""
-    
-#     try:
-#         # Create a figure with the right size
-#         height, width = array_data.shape
-#         # figsize = (width / dpi, height / dpi)
-#         figsize = (5, 5)  # Fixed size for simplicity
-        
-#         # Create the plot
-#         fig, ax = plt.subplots(figsize=figsize, dpi=dpi)
-#         im = ax.imshow(array_data, cmap=cm.get_cmap(colormap), origin='lower')
-#         # plt.colorbar(im, ax=ax)
-#         # ax.set_title('Detector Image')
-        
-#         # Remove axis labels and ticks
-#         # ax.set_xticks([])
-#         # ax.set_yticks([])
-#         ax.set_xlabel('Pixel z')
-#         ax.set_ylabel('Pixel x')
-        
-#         # Convert to PNG
-#         buf = io.BytesIO()
-#         fig.savefig(buf, format='png', bbox_inches='tight')
-#         plt.close(fig)
-#         buf.seek(0)
-        
-#         # Get the PNG data
-#         png_data = buf.getvalue()
-#         return png_data, "image/png"
-#     except Exception as e:
-#         return None, f"Error converting array to image: {str(e)}"
-
 # Tool to get detector image
 @mcp.tool()
 def get_detector_image(session_id: str, object_name: str = None, method_name: str = None, arguments: str = "", 
@@ -533,6 +499,43 @@ def create_session(ctx: Context = None) -> str:
     else:
         return f"Created session {session_id}, but failed to import module from {module_path}."
 
+# Tool to close an existing session
+@mcp.tool()
+def close_session(session_id: str = None, ctx: Context = None) -> str:
+    """
+    Close an existing session and clean up its resources.
+    
+    Args:
+        session_id: The ID of the session to close. If not provided, 
+                   will attempt to close the current session.
+    
+    Returns:
+        A message indicating whether the session was successfully closed.
+    """
+    if session_id is None:
+        return "Error: No session_id provided. Please specify a session to close."
+    
+    if session_id not in sessions:
+        return f"Error: Session {session_id} not found."
+    
+    try:
+        # Perform any cleanup needed for session objects
+        session_objects = sessions[session_id].get("objects", {})
+        for obj_name, obj in session_objects.items():
+            # Close any resources that need explicit closing
+            if hasattr(obj, "close") and callable(getattr(obj, "close")):
+                try:
+                    obj.close()
+                except Exception as e:
+                    print(f"Warning: Failed to close object {obj_name}: {str(e)}")
+        
+        # Remove the session from the sessions dictionary
+        del sessions[session_id]
+        return f"Successfully closed session with ID: {session_id}"
+    
+    except Exception as e:
+        return f"Error closing session {session_id}: {str(e)}"
+
 # Tool to execute a function and store the result
 @mcp.tool()
 def execute_function(function_name: str, arguments: str = "", session_id: str = None, store_as: str = None, ctx: Context = None) -> str:
@@ -955,57 +958,6 @@ def list_sessions(ctx: Context = None) -> str:
         result += f"  Current object: {current if current else 'None'}\n\n"
     
     return result
-
-# # Tool to debug environment
-# @mcp.tool()
-# def debug_environment(ctx: Context = None) -> str:
-#     """
-#     Debug the environment variables and path settings.
-#     """
-#     import sys
-    
-#     result = "Environment debug information:\n\n"
-    
-#     # Check environment variables
-#     result += "Environment Variables:\n"
-#     result += f"MODULE_PATH = {os.environ.get('MODULE_PATH', 'Not set')}\n"
-#     result += f"MODULE_NAME = {os.environ.get('MODULE_NAME', 'Not set')}\n\n"
-    
-#     # Check Python path
-#     result += "Python Path:\n"
-#     for path in sys.path:
-#         result += f"- {path}\n"
-#     result += "\n"
-    
-#     # Check if module can be imported
-#     module_path = os.environ.get("MODULE_PATH")
-#     if module_path:
-#         try:
-#             module_name = os.environ.get("MODULE_NAME", "custom_module")
-#             module = import_module_from_path(module_name, module_path)
-#             if module:
-#                 result += f"Successfully imported module from {module_path}\n"
-#                 result += "Available functions:\n"
-#                 for name, obj in inspect.getmembers(module):
-#                     if inspect.isfunction(obj) and not name.startswith('_'):
-#                         result += f"- {name}{inspect.signature(obj)}\n"
-#             else:
-#                 result += f"Failed to import module from {module_path}\n"
-#         except Exception as e:
-#             import traceback
-#             result += f"Error importing module: {e}\n"
-#             result += traceback.format_exc()
-#     else:
-#         result += "No module path specified\n"
-    
-#     # Check current working directory
-#     result += f"\nCurrent working directory: {os.getcwd()}\n"
-    
-#     # Check if file exists
-#     if module_path:
-#         result += f"File exists: {os.path.exists(module_path)}\n"
-    
-#     return result
 
 # Add a simple handler for the root path
 async def root_handler(request):

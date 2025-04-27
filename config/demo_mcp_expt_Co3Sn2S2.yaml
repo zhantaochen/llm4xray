@@ -8,7 +8,7 @@ beam:
 sample:
   structure: ${oc.env:PROJECT_ROOT}/mp-19807.cif
   orientation: 
-    angles: [0.0, 0.0, 0.0]
+    angles: ['random', 0.0, 0.0]
     convention: 'ZYX'
   size: [1.5, 1.5, 0.05] # mm of FWHM
 
@@ -23,11 +23,11 @@ diffractometer:
   phi: 0.0
   chi: 0.0
   eta: 0.0
-  mu: 21.0
+  mu: 0.0
 
   # initial orientation of the detector
   delta: 0.0
-  nu: 43.0
+  nu: 0.0
 
   # beam stop
   beam_stop_radius: 3.0 # mm
@@ -35,9 +35,9 @@ diffractometer:
 
 
   # misalignment
-  # delta_sigma: 2.0 # degrees
-  # nu_sigma: 2.0 # degrees
-  # phi_sigma: 2.0 # degrees
-  # chi_sigma: 2.0 # degrees
-  # eta_sigma: 2.0 # degrees
-  # mu_sigma: 2.0 # degrees
+  delta_sigma: 2.0 # degrees
+  nu_sigma: 2.0 # degrees
+  phi_sigma: 2.0 # degrees
+  chi_sigma: 2.0 # degrees
+  eta_sigma: 2.0 # degrees
+  mu_sigma: 2.0 # degrees

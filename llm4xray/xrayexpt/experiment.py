@@ -318,11 +318,11 @@ class XrayExperiment:
             scan_params (list): list of scan parameters
             scan_results (list): list of scan results
         """
-        scan_params = np.linspace(scan_start, scan_end, num_points).astype('float').tolist()
+        scan_params = np.linspace(float(scan_start), float(scan_end), int(num_points)).astype('float').tolist()
         scan_results = []
         for param_value in scan_params:
             self.umv(**{param: param_value})
-            image = self.get_detector_image().get_image()
+            image = self.get_detector_image(exposure_time=exposure_time).get_image()
             intensity = float(image[self.roi.roi_x_min:self.roi.roi_x_max, self.roi.roi_z_min:self.roi.roi_z_max].sum())
             scan_results.append(intensity)
         self.last_scan = {
@@ -403,6 +403,48 @@ class XrayExperiment:
             max_rows=max_rows,
             precision=precision,
         )
+
+    
+    def calculate_chi_angle(self, hkl, surface_normal=(0,0,1)):
+        """
+        Calculate the angle (chi) between a reciprocal lattice vector and a surface normal
+        
+        Parameters:
+        -----------
+        recip_lattice : pymatgen.core.lattice.Lattice
+            The reciprocal lattice object
+        hkl : tuple or list
+            Miller indices (H,K,L) of the target peak
+        surface_normal : tuple or list
+            Miller indices of the surface normal direction (default: [0,0,1])
+            
+        Returns:
+        --------
+        float
+            The angle in degrees between the two directions
+        """
+        # Convert Miller indices to cartesian coordinates in reciprocal space
+        recip_lattice = self.sample.structure.lattice.reciprocal_lattice
+        hkl_cart = recip_lattice.get_cartesian_coords(hkl)
+        surface_cart = recip_lattice.get_cartesian_coords(surface_normal)
+        
+        # Calculate the angle between the vectors
+        dot_product = np.dot(hkl_cart, surface_cart)
+        hkl_magnitude = np.linalg.norm(hkl_cart)
+        surface_magnitude = np.linalg.norm(surface_cart)
+        
+        # Calculate cosine of the angle
+        cos_angle = dot_product / (hkl_magnitude * surface_magnitude)
+        
+        # Handle numerical precision issues
+        cos_angle = max(min(cos_angle, 1.0), -1.0)
+        
+        # Calculate the angle in degrees
+        angle_rad = np.arccos(cos_angle)
+        angle_deg = np.degrees(angle_rad)
+        
+        return angle_deg
+
 
     def pa(self):
         """ Print All the parameters of the experiment 
