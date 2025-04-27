@@ -168,7 +168,7 @@ result = execute_with_args({arguments})
 def get_scan_data_image(
     session_id: str, 
     object_name: str, 
-    fit_type: str = "none", 
+    fit_type: str = "none",
     store_as: str = None, 
     save_path: str = None, 
     ctx: Context = None
@@ -180,7 +180,6 @@ def get_scan_data_image(
         session_id: The session ID to use
         object_name: The name of the experiment object containing scan data
         fit_type: Type of curve fitting to apply ('none', 'gaussian', or 'lorentzian')
-        colormap: Matplotlib colormap to use for the image
         store_as: If provided, the fitted parameters will be stored with this name in the session
         save_path: If provided, the image will be saved to this file path (e.g., "/path/to/image.png")
     """
@@ -190,7 +189,10 @@ def get_scan_data_image(
         from matplotlib import cm
         from scipy.optimize import curve_fit
     except ImportError as e:
-        return f"Error: Required packages not available: {e}. Please install numpy, matplotlib, and scipy."
+        return {
+            "error": f"Required packages not available: {e}. Please install numpy, matplotlib, and scipy.",
+            "fit_performed": False
+        }
     
     # Define fitting functions
     def gaussian(x, a, x0, sigma, offset=0):
@@ -222,11 +224,12 @@ def get_scan_data_image(
                 'offset': popt[3],
             }
     
-    # Validate session
+    # For error returns, make sure to use a consistent dictionary format:
     if not session_id:
-        return "Session ID is required to get scan data"
+        return {"error": "Session ID is required to get scan data", "fit_performed": False}
     if session_id not in sessions:
-        return f"Session {session_id} not found. Please create a new session first."
+        return {"error": f"Session {session_id} not found. Please create a new session first.", "fit_performed": False}
+    
     
     session = sessions[session_id]
     
@@ -352,22 +355,10 @@ def get_scan_data_image(
     except Exception as e:
         import traceback
         error_traceback = traceback.format_exc()
-        return f"Error processing scan data: {e}\n\nTraceback:\n{error_traceback}"
-
-# # Import a module from a file path
-# def import_module_from_path(module_name: str, module_path: str):
-#     """Import a module from a file path with a custom name."""
-#     try:
-#         spec = importlib.util.spec_from_file_location(module_name, module_path)
-#         if spec is None or spec.loader is None:
-#             return None
-#         module = importlib.util.module_from_spec(spec)
-#         sys.modules[module_name] = module
-#         spec.loader.exec_module(module)
-#         return module
-#     except Exception as e:
-#         print(f"Error importing module from {module_path}: {e}")
-#         return None
+        return {
+            "error": f"Error processing scan data: {e}\n\nTraceback:\n{error_traceback}",
+            "fit_performed": False
+        }
 
 # Import a module from a file path
 def import_module_from_path(module_name: str, module_path: str):
