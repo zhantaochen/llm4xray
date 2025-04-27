@@ -171,6 +171,7 @@ def get_scan_data_image(
     fit_type: str = "none",
     store_as: str = None, 
     save_path: str = None, 
+    min_snr: float = 2.0,  # Minimum signal-to-noise ratio to consider fit valid
     ctx: Context = None
     ) -> Image:
     """
@@ -182,6 +183,7 @@ def get_scan_data_image(
         fit_type: Type of curve fitting to apply ('none', 'gaussian', or 'lorentzian')
         store_as: If provided, the fitted parameters will be stored with this name in the session
         save_path: If provided, the image will be saved to this file path (e.g., "/path/to/image.png")
+        min_snr: Minimum signal-to-noise ratio for valid peak detection (default: 2.0)
     """
     try:
         import numpy as np
@@ -202,27 +204,90 @@ def get_scan_data_image(
         return a * gamma**2 / ((x - x0)**2 + gamma**2) + offset
 
     def fit_curve_func(x, y, curve_type='gaussian'):
-        if curve_type == 'gaussian':
-            popt, pcov = curve_fit(gaussian, x, y, p0=[max(y), x[np.argmax(y)], 1, np.min(y)])
-        elif curve_type == 'lorentzian':
-            popt, pcov = curve_fit(lorentzian, x, y, p0=[max(y), x[np.argmax(y)], 1, np.min(y)])
-        else:
-            raise ValueError("curve_type must be 'gaussian' or 'lorentzian'")
+        # Get noise level estimate from the lowest 10% of data points
+        sorted_y = np.sort(y)
+        noise_level = np.mean(sorted_y[:max(1, int(len(sorted_y) * 0.1))])
+        noise_std = np.std(sorted_y[:max(1, int(len(sorted_y) * 0.1))])
         
-        if curve_type == 'gaussian':
-            return {
-                'a': popt[0],
-                'x0': popt[1],
-                'sigma': popt[2],
-                'offset': popt[3],
-            }
-        elif curve_type == 'lorentzian':
-            return {
-                'a': popt[0],
-                'x0': popt[1],
-                'gamma': popt[2],
-                'offset': popt[3],
-            }
+        # Get signal level from peak
+        signal_level = np.max(y) - noise_level
+        
+        # Calculate SNR
+        snr = signal_level / (noise_std if noise_std > 0 else 1e-10)
+        
+        # Check if SNR is too low
+        if snr < min_snr:
+            raise ValueError(f"Signal-to-noise ratio too low: {snr:.2f} < {min_snr}")
+        
+        # Subtract baseline for better fitting
+        y_corrected = y - noise_level
+        
+        # Set initial parameters more carefully
+        max_idx = np.argmax(y_corrected)
+        max_val = y_corrected[max_idx]
+        peak_x = x[max_idx]
+        
+        # Get width estimate by finding half-maximum points
+        half_max_val = max_val / 2
+        above_half_max = y_corrected > half_max_val
+        if np.sum(above_half_max) > 1:
+            # Find indices where signal crosses half-maximum
+            indices = np.where(above_half_max)[0]
+            width_est = x[indices[-1]] - x[indices[0]]
+            # Ensure width is positive and reasonable
+            width_est = max(width_est, (max(x) - min(x)) / 20)
+        else:
+            # Default width if we can't estimate
+            width_est = (max(x) - min(x)) / 10
+        
+        try:
+            if curve_type == 'gaussian':
+                popt, pcov = curve_fit(
+                    gaussian, x, y, 
+                    p0=[max_val, peak_x, width_est/2.355, noise_level],  # 2.355 converts FWHM to sigma
+                    bounds=([0, min(x), 0, 0], [np.inf, max(x), (max(x)-min(x)), np.inf])
+                )
+            elif curve_type == 'lorentzian':
+                popt, pcov = curve_fit(
+                    lorentzian, x, y, 
+                    p0=[max_val, peak_x, width_est/2, noise_level],  # Width parameter is half-width at half-maximum
+                    bounds=([0, min(x), 0, 0], [np.inf, max(x), (max(x)-min(x)), np.inf])
+                )
+            else:
+                raise ValueError("curve_type must be 'gaussian' or 'lorentzian'")
+            
+            # Calculate fit quality
+            perr = np.sqrt(np.diag(pcov))
+            relative_errors = np.abs(perr / popt)
+            
+            # Check for suspicious fit parameters
+            if relative_errors[1] > 0.5:  # Center position error > 50%
+                raise ValueError(f"Center position uncertainty too high: {relative_errors[1]:.2f}")
+            
+            if curve_type == 'gaussian':
+                result = {
+                    'a': float(popt[0]),
+                    'x0': float(popt[1]),
+                    'sigma': float(popt[2]),
+                    'offset': float(popt[3]),
+                    'snr': float(snr),
+                    'rel_errors': [float(re) for re in relative_errors]
+                }
+            elif curve_type == 'lorentzian':
+                result = {
+                    'a': float(popt[0]),
+                    'x0': float(popt[1]),
+                    'gamma': float(popt[2]),
+                    'offset': float(popt[3]),
+                    'snr': float(snr),
+                    'rel_errors': [float(re) for re in relative_errors]
+                }
+            
+            return result
+            
+        except Exception as e:
+            print(f"Fit failed with error: {e}")
+            raise e
     
     # For error returns, make sure to use a consistent dictionary format:
     if not session_id:
@@ -230,28 +295,27 @@ def get_scan_data_image(
     if session_id not in sessions:
         return {"error": f"Session {session_id} not found. Please create a new session first.", "fit_performed": False}
     
-    
     session = sessions[session_id]
     
     # Check if the object exists
     if object_name not in session["objects"]:
         available = ", ".join(session["objects"].keys())
-        return f"Object '{object_name}' not found in session {session_id}. Available objects: {available if available else 'none'}"
+        return {"error": f"Object '{object_name}' not found in session {session_id}. Available objects: {available if available else 'none'}", "fit_performed": False}
     
     obj = session["objects"][object_name]
     
     # Verify fit_type is valid
     if fit_type not in ["none", "gaussian", "lorentzian"]:
-        return f"Invalid fit_type: {fit_type}. Must be 'none', 'gaussian', or 'lorentzian'."
+        return {"error": f"Invalid fit_type: {fit_type}. Must be 'none', 'gaussian', or 'lorentzian'.", "fit_performed": False}
     
     try:
         # Extract scan data from experiment object
         if not hasattr(obj, 'last_scan'):
-            return f"Object '{object_name}' does not have 'last_scan' attribute"
+            return {"error": f"Object '{object_name}' does not have 'last_scan' attribute", "fit_performed": False}
         
         last_scan = obj.last_scan
         if not isinstance(last_scan, dict):
-            return f"'last_scan' attribute is not a dictionary"
+            return {"error": f"'last_scan' attribute is not a dictionary", "fit_performed": False}
         
         # Extract required scan data
         param_name = last_scan.get('param_name')
@@ -259,7 +323,7 @@ def get_scan_data_image(
         scan_results = last_scan.get('scan_results')
         
         if param_name is None or scan_params is None or scan_results is None:
-            return f"Missing required data in last_scan: expected 'param_name', 'scan_params', and 'scan_results'"
+            return {"error": f"Missing required data in last_scan: expected 'param_name', 'scan_params', and 'scan_results'", "fit_performed": False}
         
         # Convert data to numpy arrays for plotting and fitting
         x_data = np.array(scan_params)
@@ -273,6 +337,7 @@ def get_scan_data_image(
         
         # Fit curve if requested
         fit_params = None
+        fit_quality_message = ""
         if fit_type in ['gaussian', 'lorentzian']:
             try:
                 fit_params = fit_curve_func(x_data, y_data, curve_type=fit_type)
@@ -283,17 +348,25 @@ def get_scan_data_image(
                 if fit_type == 'gaussian':
                     y_fit = gaussian(x_smooth, fit_params['a'], fit_params['x0'], 
                                     fit_params['sigma'], fit_params['offset'])
+                    fit_quality_message = f"SNR: {fit_params['snr']:.2f}, Center error: {fit_params['rel_errors'][1]:.2%}"
                     plt.plot(x_smooth, y_fit, 'r-', label=f'Gaussian fit (center={fit_params["x0"]:.4f})')
                 else:  # lorentzian
                     y_fit = lorentzian(x_smooth, fit_params['a'], fit_params['x0'], 
                                       fit_params['gamma'], fit_params['offset'])
+                    fit_quality_message = f"SNR: {fit_params['snr']:.2f}, Center error: {fit_params['rel_errors'][1]:.2%}"
                     plt.plot(x_smooth, y_fit, 'r-', label=f'Lorentzian fit (center={fit_params["x0"]:.4f})')
                 
                 # Add peak position indicator
                 plt.axvline(x=fit_params['x0'], color='green', linestyle='--', alpha=0.7)
                 
+                # Add fit quality info
+                plt.text(0.02, 0.95, fit_quality_message, 
+                        horizontalalignment='left', transform=plt.gca().transAxes, 
+                        color='darkgreen', bbox=dict(facecolor='white', alpha=0.8))
+                
             except Exception as fit_error:
-                plt.text(0.5, 0.95, f"Fit error: {str(fit_error)}", 
+                fit_message = f"Fit error: {str(fit_error)}"
+                plt.text(0.5, 0.95, fit_message, 
                         horizontalalignment='center', transform=plt.gca().transAxes, 
                         color='red', bbox=dict(facecolor='white', alpha=0.8))
                 print(f"Error during curve fitting: {fit_error}")
@@ -349,7 +422,10 @@ def get_scan_data_image(
                 "image": Image(data=png_data, format="png"),
                 "fit_performed": True,
                 "center": float(fit_params['x0']),
-                # Could add more parameters if needed
+                "snr": float(fit_params['snr']),
+                "amplitude": float(fit_params['a']),
+                "offset": float(fit_params['offset']),
+                "width": float(fit_params['sigma'] if fit_type == 'gaussian' else fit_params['gamma'])
             }
         
     except Exception as e:
