@@ -189,9 +189,9 @@ def get_scan_data_image(
     fit_type: str = "none",
     store_as: str = None, 
     save_path: str = None, 
-    min_snr: float = 2.0,  # Minimum signal-to-noise ratio to consider fit valid
+    min_snr: float = 2.0,
     ctx: Context = None
-    ) -> Image:
+):
     """
     Get scan data from an experiment object and return it as a plot image with optional curve fitting.
     
@@ -203,16 +203,16 @@ def get_scan_data_image(
         save_path: If provided, the image will be saved to this file path (e.g., "/path/to/image.png")
         min_snr: Minimum signal-to-noise ratio for valid peak detection (default: 2.0)
     """
+    response = {"success": False, "fit_performed": False}
+    
     try:
         import numpy as np
         import matplotlib.pyplot as plt
         from matplotlib import cm
         from scipy.optimize import curve_fit
     except ImportError as e:
-        return {
-            "error": f"Required packages not available: {e}. Please install numpy, matplotlib, and scipy.",
-            "fit_performed": False
-        }
+        response["error"] = f"Required packages not available: {str(e)}. Please install numpy, matplotlib, and scipy."
+        return response
     
     # Define fitting functions
     def gaussian(x, a, x0, sigma, offset=0):
@@ -304,36 +304,42 @@ def get_scan_data_image(
             return result
             
         except Exception as e:
-            print(f"Fit failed with error: {e}")
             raise e
     
-    # For error returns, make sure to use a consistent dictionary format:
+    # Validate session
     if not session_id:
-        return {"error": "Session ID is required to get scan data", "fit_performed": False}
+        response["error"] = "Session ID is required to get scan data"
+        return response
+        
     if session_id not in sessions:
-        return {"error": f"Session {session_id} not found. Please create a new session first.", "fit_performed": False}
+        response["error"] = f"Session {session_id} not found. Please create a new session first."
+        return response
     
     session = sessions[session_id]
     
     # Check if the object exists
     if object_name not in session["objects"]:
         available = ", ".join(session["objects"].keys())
-        return {"error": f"Object '{object_name}' not found in session {session_id}. Available objects: {available if available else 'none'}", "fit_performed": False}
+        response["error"] = f"Object '{object_name}' not found in session {session_id}. Available objects: {available if available else 'none'}"
+        return response
     
     obj = session["objects"][object_name]
     
     # Verify fit_type is valid
     if fit_type not in ["none", "gaussian", "lorentzian"]:
-        return {"error": f"Invalid fit_type: {fit_type}. Must be 'none', 'gaussian', or 'lorentzian'.", "fit_performed": False}
+        response["error"] = f"Invalid fit_type: {fit_type}. Must be 'none', 'gaussian', or 'lorentzian'."
+        return response
     
     try:
         # Extract scan data from experiment object
         if not hasattr(obj, 'last_scan'):
-            return {"error": f"Object '{object_name}' does not have 'last_scan' attribute", "fit_performed": False}
+            response["error"] = f"Object '{object_name}' does not have 'last_scan' attribute"
+            return response
         
         last_scan = obj.last_scan
         if not isinstance(last_scan, dict):
-            return {"error": f"'last_scan' attribute is not a dictionary", "fit_performed": False}
+            response["error"] = f"'last_scan' attribute is not a dictionary"
+            return response
         
         # Extract required scan data
         param_name = last_scan.get('param_name')
@@ -341,7 +347,8 @@ def get_scan_data_image(
         scan_results = last_scan.get('scan_results')
         
         if param_name is None or scan_params is None or scan_results is None:
-            return {"error": f"Missing required data in last_scan: expected 'param_name', 'scan_params', and 'scan_results'", "fit_performed": False}
+            response["error"] = f"Missing required data in last_scan: expected 'param_name', 'scan_params', and 'scan_results'"
+            return response
         
         # Convert data to numpy arrays for plotting and fitting
         x_data = np.array(scan_params)
@@ -382,12 +389,13 @@ def get_scan_data_image(
                         horizontalalignment='left', transform=plt.gca().transAxes, 
                         color='darkgreen', bbox=dict(facecolor='white', alpha=0.8))
                 
+                response["fit_performed"] = True
+                
             except Exception as fit_error:
                 fit_message = f"Fit error: {str(fit_error)}"
                 plt.text(0.5, 0.95, fit_message, 
                         horizontalalignment='center', transform=plt.gca().transAxes, 
                         color='red', bbox=dict(facecolor='white', alpha=0.8))
-                print(f"Error during curve fitting: {fit_error}")
         
         # Set plot labels and title
         plt.xlabel(param_name)
@@ -407,10 +415,10 @@ def get_scan_data_image(
                 # Save the figure
                 plt.savefig(save_path, bbox_inches='tight', dpi=150)
                 save_message = f"Image saved to: {save_path}"
-                print(save_message)
+                response["save_message"] = save_message
             except Exception as save_error:
-                save_message = f"Failed to save image: {save_error}"
-                print(save_message)
+                save_message = f"Failed to save image: {str(save_error)}"
+                response["save_error"] = save_message
         
         # Convert to PNG for returning
         buf = io.BytesIO()
@@ -424,35 +432,28 @@ def get_scan_data_image(
         # Store the fit params if requested and available
         if store_as and fit_params:
             session["objects"][store_as] = fit_params
-            print(f"Stored fit parameters as '{store_as}' in session {session_id}")
-            if 'x0' in fit_params:
-                print(f"Peak center: {fit_params['x0']}")
         
-        if fit_params is None:
-            # Return just the image in a dictionary
-            return {
-                "image": Image(data=png_data, format="png"),
-                "fit_performed": False
-            }
-        else:
-            # Return the image with fit parameters
-            return {
-                "image": Image(data=png_data, format="png"),
-                "fit_performed": True,
+        # Set the response data
+        response["success"] = True
+        response["image"] = Image(data=png_data, format="png")
+        
+        # Add fit parameters to response if available
+        if fit_params:
+            response.update({
                 "center": float(fit_params['x0']),
                 "snr": float(fit_params['snr']),
                 "amplitude": float(fit_params['a']),
                 "offset": float(fit_params['offset']),
                 "width": float(fit_params['sigma'] if fit_type == 'gaussian' else fit_params['gamma'])
-            }
+            })
+        
+        return response
         
     except Exception as e:
         import traceback
         error_traceback = traceback.format_exc()
-        return {
-            "error": f"Error processing scan data: {e}\n\nTraceback:\n{error_traceback}",
-            "fit_performed": False
-        }
+        response["error"] = f"Error processing scan data: {str(e)}"
+        return response
 
 # Import a module from a file path
 def import_module_from_path(module_name: str, module_path: str):
