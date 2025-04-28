@@ -210,6 +210,7 @@ Available options are listed below:
     - store_as: not required but feel free to use this as you see fit
 
 - To scan a parameter for a range, use the `call_method` MCP tool with following entries:
+    - Remember to set an appropriate ROI for your scan!
     - object_name: the created experiment object, e.g., `expt`
     - method_name: `scan` (SCAN)
     - arguments: 

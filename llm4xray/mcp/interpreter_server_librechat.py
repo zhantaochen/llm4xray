@@ -31,7 +31,7 @@ sessions = {}
 # Tool to get detector image
 @mcp.tool()
 def get_detector_image(session_id: str, object_name: str = None, method_name: str = None, arguments: str = "", 
-                       colormap: str = "viridis", store_as: str = None, save_path: str = None, ctx: Context = None) -> Image:
+                       colormap: str = "viridis", store_as: str = None, save_path: str = None, ctx: Context = None):
     """
     Get a detector image from an experiment object and return it as an image.
     
@@ -45,30 +45,38 @@ def get_detector_image(session_id: str, object_name: str = None, method_name: st
         save_path: If provided, the image will be saved to this file path (e.g., "/path/to/image.png")
     """
     
+    response = {"success": False}
+    
     # Validate session
     if not session_id:
-        return "Session ID is required to get an image"
+        response["error"] = "Session ID is required to get an image"
+        return response
+        
     if session_id not in sessions:
-        return f"Session {session_id} not found. Please create a new session first."
+        response["error"] = f"Session {session_id} not found. Please create a new session first."
+        return response
     
     session = sessions[session_id]
     
     # Check if the object exists
     if object_name not in session["objects"]:
         available = ", ".join(session["objects"].keys())
-        return f"Object '{object_name}' not found in session {session_id}. Available objects: {available if available else 'none'}"
+        response["error"] = f"Object '{object_name}' not found in session {session_id}. Available objects: {available if available else 'none'}"
+        return response
     
     obj = session["objects"][object_name]
     
     # Get the image data
     image_data = None
+    save_message = ""
     
     try:
         if method_name:
             # Get the method
             if not hasattr(obj, method_name):
                 methods = [name for name in dir(obj) if callable(getattr(obj, method_name)) and not name.startswith('_')]
-                return f"Method '{method_name}' not found on object '{object_name}'. Available methods: {', '.join(methods)}"
+                response["error"] = f"Method '{method_name}' not found on object '{object_name}'. Available methods: {', '.join(methods)}"
+                return response
             
             method = getattr(obj, method_name)
             
@@ -77,25 +85,33 @@ def get_detector_image(session_id: str, object_name: str = None, method_name: st
             kwargs = {}
             
             if arguments.strip():
-                code_to_execute = f"""
+                try:
+                    code_to_execute = f"""
 def execute_with_args(**kwargs_temp):
     return kwargs_temp
 result = execute_with_args({arguments})
 """
-                local_vars = {'result': None}
-                exec(code_to_execute, {}, local_vars)
-                
-                result_dict = local_vars.get('result', {})
-                
-                if 'args' in result_dict:
-                    args = result_dict.pop('args')
-                    if not isinstance(args, (list, tuple)):
-                        args = [args]
-                
-                kwargs = result_dict
+                    local_vars = {'result': None}
+                    exec(code_to_execute, {}, local_vars)
+                    
+                    result_dict = local_vars.get('result', {})
+                    
+                    if 'args' in result_dict:
+                        args = result_dict.pop('args')
+                        if not isinstance(args, (list, tuple)):
+                            args = [args]
+                    
+                    kwargs = result_dict
+                except Exception as arg_error:
+                    response["error"] = f"Error parsing arguments: {str(arg_error)}"
+                    return response
             
             # Call the method
-            image_data = method(*args, **kwargs)
+            try:
+                image_data = method(*args, **kwargs)
+            except Exception as method_error:
+                response["error"] = f"Error calling method: {str(method_error)}"
+                return response
         else:
             # Use the object directly
             image_data = obj
@@ -104,7 +120,6 @@ result = execute_with_args({arguments})
         if image_data is not None:
             # Check if it's a numpy array
             if hasattr(np, 'ndarray') and isinstance(image_data, np.ndarray):
-                print(f"Converting array with shape {image_data.shape} to image")
                 
                 # Create a figure with the right size
                 height, width = image_data.shape
@@ -131,12 +146,9 @@ result = execute_with_args({arguments})
                             
                         # Save the figure
                         fig.savefig(save_path, bbox_inches='tight', dpi=150)
-                        save_message = f"\nImage saved to: {save_path}"
+                        save_message = f"Image saved to: {save_path}"
                     except Exception as save_error:
-                        save_message = f"\nFailed to save image: {save_error}"
-                else:
-                    save_message = ""
-                print(save_message)
+                        save_message = f"Failed to save image: {str(save_error)}"
                 
                 # Convert to PNG for returning
                 buf = io.BytesIO()
@@ -150,18 +162,24 @@ result = execute_with_args({arguments})
                 # Store the raw data if requested
                 if store_as:
                     session["objects"][store_as] = image_data
-                    print(f"Stored image data as '{store_as}' in session {session_id}")
                 
-                # Return the image with save information if applicable
-                return Image(data=png_data, format="png")
+                # Return the image with save information
+                response["success"] = True
+                response["image"] = Image(data=png_data, format="png")
+                if save_message:
+                    response["message"] = save_message
+                return response
             else:
-                return f"Unsupported image data type: {type(image_data).__name__}"
+                response["error"] = f"Unsupported image data type: {type(image_data).__name__}"
+                return response
         else:
-            return "No image data returned"
+            response["error"] = "No image data returned"
+            return response
     except Exception as e:
         import traceback
         error_traceback = traceback.format_exc()
-        return f"Error getting image: {e}\n\nTraceback:\n{error_traceback}"
+        response["error"] = f"Error getting image: {str(e)}"
+        return response
 
 # Tool to get scan data image with optional fitting
 @mcp.tool()
