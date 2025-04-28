@@ -13,8 +13,12 @@ from matplotlib import cm
 import numpy as np
 
 from mcp.server.fastmcp import FastMCP, Context, Image
+from starlette.applications import Starlette
+from starlette.responses import PlainTextResponse
+from starlette.routing import Route, Mount
+from mcp.server.sse import SseServerTransport
+import uvicorn
 
-import os, sys
 # Add the directory containing xrayexpt.py to the Python path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
@@ -24,44 +28,10 @@ mcp = FastMCP("Python Interpreter")
 # Global state to store user sessions and objects
 sessions = {}
 
-# # Helper function to convert arrays to images
-# def array_to_image(array_data, colormap='viridis', dpi=100):
-#     """Convert a numpy array to an image."""
-    
-#     try:
-#         # Create a figure with the right size
-#         height, width = array_data.shape
-#         # figsize = (width / dpi, height / dpi)
-#         figsize = (5, 5)  # Fixed size for simplicity
-        
-#         # Create the plot
-#         fig, ax = plt.subplots(figsize=figsize, dpi=dpi)
-#         im = ax.imshow(array_data, cmap=cm.get_cmap(colormap), origin='lower')
-#         # plt.colorbar(im, ax=ax)
-#         # ax.set_title('Detector Image')
-        
-#         # Remove axis labels and ticks
-#         # ax.set_xticks([])
-#         # ax.set_yticks([])
-#         ax.set_xlabel('Pixel z')
-#         ax.set_ylabel('Pixel x')
-        
-#         # Convert to PNG
-#         buf = io.BytesIO()
-#         fig.savefig(buf, format='png', bbox_inches='tight')
-#         plt.close(fig)
-#         buf.seek(0)
-        
-#         # Get the PNG data
-#         png_data = buf.getvalue()
-#         return png_data, "image/png"
-#     except Exception as e:
-#         return None, f"Error converting array to image: {str(e)}"
-
 # Tool to get detector image
 @mcp.tool()
 def get_detector_image(session_id: str, object_name: str = None, method_name: str = None, arguments: str = "", 
-                       colormap: str = "viridis", store_as: str = None, save_path: str = None, ctx: Context = None) -> Image:
+                       colormap: str = "viridis", store_as: str = None, save_path: str = None, ctx: Context = None):
     """
     Get a detector image from an experiment object and return it as an image.
     
@@ -75,30 +45,38 @@ def get_detector_image(session_id: str, object_name: str = None, method_name: st
         save_path: If provided, the image will be saved to this file path (e.g., "/path/to/image.png")
     """
     
+    response = {"success": False}
+    
     # Validate session
     if not session_id:
-        return "Session ID is required to get an image"
+        response["error"] = "Session ID is required to get an image"
+        return response
+        
     if session_id not in sessions:
-        return f"Session {session_id} not found. Please create a new session first."
+        response["error"] = f"Session {session_id} not found. Please create a new session first."
+        return response
     
     session = sessions[session_id]
     
     # Check if the object exists
     if object_name not in session["objects"]:
         available = ", ".join(session["objects"].keys())
-        return f"Object '{object_name}' not found in session {session_id}. Available objects: {available if available else 'none'}"
+        response["error"] = f"Object '{object_name}' not found in session {session_id}. Available objects: {available if available else 'none'}"
+        return response
     
     obj = session["objects"][object_name]
     
     # Get the image data
     image_data = None
+    save_message = ""
     
     try:
         if method_name:
             # Get the method
             if not hasattr(obj, method_name):
                 methods = [name for name in dir(obj) if callable(getattr(obj, method_name)) and not name.startswith('_')]
-                return f"Method '{method_name}' not found on object '{object_name}'. Available methods: {', '.join(methods)}"
+                response["error"] = f"Method '{method_name}' not found on object '{object_name}'. Available methods: {', '.join(methods)}"
+                return response
             
             method = getattr(obj, method_name)
             
@@ -107,25 +85,33 @@ def get_detector_image(session_id: str, object_name: str = None, method_name: st
             kwargs = {}
             
             if arguments.strip():
-                code_to_execute = f"""
+                try:
+                    code_to_execute = f"""
 def execute_with_args(**kwargs_temp):
     return kwargs_temp
 result = execute_with_args({arguments})
 """
-                local_vars = {'result': None}
-                exec(code_to_execute, {}, local_vars)
-                
-                result_dict = local_vars.get('result', {})
-                
-                if 'args' in result_dict:
-                    args = result_dict.pop('args')
-                    if not isinstance(args, (list, tuple)):
-                        args = [args]
-                
-                kwargs = result_dict
+                    local_vars = {'result': None}
+                    exec(code_to_execute, {}, local_vars)
+                    
+                    result_dict = local_vars.get('result', {})
+                    
+                    if 'args' in result_dict:
+                        args = result_dict.pop('args')
+                        if not isinstance(args, (list, tuple)):
+                            args = [args]
+                    
+                    kwargs = result_dict
+                except Exception as arg_error:
+                    response["error"] = f"Error parsing arguments: {str(arg_error)}"
+                    return response
             
             # Call the method
-            image_data = method(*args, **kwargs)
+            try:
+                image_data = method(*args, **kwargs)
+            except Exception as method_error:
+                response["error"] = f"Error calling method: {str(method_error)}"
+                return response
         else:
             # Use the object directly
             image_data = obj
@@ -134,7 +120,6 @@ result = execute_with_args({arguments})
         if image_data is not None:
             # Check if it's a numpy array
             if hasattr(np, 'ndarray') and isinstance(image_data, np.ndarray):
-                print(f"Converting array with shape {image_data.shape} to image")
                 
                 # Create a figure with the right size
                 height, width = image_data.shape
@@ -161,12 +146,9 @@ result = execute_with_args({arguments})
                             
                         # Save the figure
                         fig.savefig(save_path, bbox_inches='tight', dpi=150)
-                        save_message = f"\nImage saved to: {save_path}"
+                        save_message = f"Image saved to: {save_path}"
                     except Exception as save_error:
-                        save_message = f"\nFailed to save image: {save_error}"
-                else:
-                    save_message = ""
-                print(save_message)
+                        save_message = f"Failed to save image: {str(save_error)}"
                 
                 # Convert to PNG for returning
                 buf = io.BytesIO()
@@ -180,29 +162,36 @@ result = execute_with_args({arguments})
                 # Store the raw data if requested
                 if store_as:
                     session["objects"][store_as] = image_data
-                    print(f"Stored image data as '{store_as}' in session {session_id}")
                 
-                # Return the image with save information if applicable
-                return Image(data=png_data, format="png")
+                # Return the image with save information
+                response["success"] = True
+                response["image"] = Image(data=png_data, format="png")
+                if save_message:
+                    response["message"] = save_message
+                return response
             else:
-                return f"Unsupported image data type: {type(image_data).__name__}"
+                response["error"] = f"Unsupported image data type: {type(image_data).__name__}"
+                return response
         else:
-            return "No image data returned"
+            response["error"] = "No image data returned"
+            return response
     except Exception as e:
         import traceback
         error_traceback = traceback.format_exc()
-        return f"Error getting image: {e}\n\nTraceback:\n{error_traceback}"
+        response["error"] = f"Error getting image: {str(e)}"
+        return response
 
 # Tool to get scan data image with optional fitting
 @mcp.tool()
 def get_scan_data_image(
     session_id: str, 
     object_name: str, 
-    fit_type: str = "none", 
+    fit_type: str = "none",
     store_as: str = None, 
     save_path: str = None, 
+    min_snr: float = 2.0,
     ctx: Context = None
-    ) -> Image:
+):
     """
     Get scan data from an experiment object and return it as a plot image with optional curve fitting.
     
@@ -210,17 +199,20 @@ def get_scan_data_image(
         session_id: The session ID to use
         object_name: The name of the experiment object containing scan data
         fit_type: Type of curve fitting to apply ('none', 'gaussian', or 'lorentzian')
-        colormap: Matplotlib colormap to use for the image
         store_as: If provided, the fitted parameters will be stored with this name in the session
         save_path: If provided, the image will be saved to this file path (e.g., "/path/to/image.png")
+        min_snr: Minimum signal-to-noise ratio for valid peak detection (default: 2.0)
     """
+    response = {"success": False, "fit_performed": False}
+    
     try:
         import numpy as np
         import matplotlib.pyplot as plt
         from matplotlib import cm
         from scipy.optimize import curve_fit
     except ImportError as e:
-        return f"Error: Required packages not available: {e}. Please install numpy, matplotlib, and scipy."
+        response["error"] = f"Required packages not available: {str(e)}. Please install numpy, matplotlib, and scipy."
+        return response
     
     # Define fitting functions
     def gaussian(x, a, x0, sigma, offset=0):
@@ -230,55 +222,124 @@ def get_scan_data_image(
         return a * gamma**2 / ((x - x0)**2 + gamma**2) + offset
 
     def fit_curve_func(x, y, curve_type='gaussian'):
-        if curve_type == 'gaussian':
-            popt, pcov = curve_fit(gaussian, x, y, p0=[max(y), x[np.argmax(y)], 1, np.min(y)])
-        elif curve_type == 'lorentzian':
-            popt, pcov = curve_fit(lorentzian, x, y, p0=[max(y), x[np.argmax(y)], 1, np.min(y)])
-        else:
-            raise ValueError("curve_type must be 'gaussian' or 'lorentzian'")
+        # Get noise level estimate from the lowest 10% of data points
+        sorted_y = np.sort(y)
+        noise_level = np.mean(sorted_y[:max(1, int(len(sorted_y) * 0.1))])
+        noise_std = np.std(sorted_y[:max(1, int(len(sorted_y) * 0.1))])
         
-        if curve_type == 'gaussian':
-            return {
-                'a': popt[0],
-                'x0': popt[1],
-                'sigma': popt[2],
-                'offset': popt[3],
-            }
-        elif curve_type == 'lorentzian':
-            return {
-                'a': popt[0],
-                'x0': popt[1],
-                'gamma': popt[2],
-                'offset': popt[3],
-            }
+        # Get signal level from peak
+        signal_level = np.max(y) - noise_level
+        
+        # Calculate SNR
+        snr = signal_level / (noise_std if noise_std > 0 else 1e-10)
+        
+        # Check if SNR is too low
+        if snr < min_snr:
+            raise ValueError(f"Signal-to-noise ratio too low: {snr:.2f} < {min_snr}")
+        
+        # Subtract baseline for better fitting
+        y_corrected = y - noise_level
+        
+        # Set initial parameters more carefully
+        max_idx = np.argmax(y_corrected)
+        max_val = y_corrected[max_idx]
+        peak_x = x[max_idx]
+        
+        # Get width estimate by finding half-maximum points
+        half_max_val = max_val / 2
+        above_half_max = y_corrected > half_max_val
+        if np.sum(above_half_max) > 1:
+            # Find indices where signal crosses half-maximum
+            indices = np.where(above_half_max)[0]
+            width_est = x[indices[-1]] - x[indices[0]]
+            # Ensure width is positive and reasonable
+            width_est = max(width_est, (max(x) - min(x)) / 20)
+        else:
+            # Default width if we can't estimate
+            width_est = (max(x) - min(x)) / 10
+        
+        try:
+            if curve_type == 'gaussian':
+                popt, pcov = curve_fit(
+                    gaussian, x, y, 
+                    p0=[max_val, peak_x, width_est/2.355, noise_level],  # 2.355 converts FWHM to sigma
+                    bounds=([0, min(x), 0, 0], [np.inf, max(x), (max(x)-min(x)), np.inf])
+                )
+            elif curve_type == 'lorentzian':
+                popt, pcov = curve_fit(
+                    lorentzian, x, y, 
+                    p0=[max_val, peak_x, width_est/2, noise_level],  # Width parameter is half-width at half-maximum
+                    bounds=([0, min(x), 0, 0], [np.inf, max(x), (max(x)-min(x)), np.inf])
+                )
+            else:
+                raise ValueError("curve_type must be 'gaussian' or 'lorentzian'")
+            
+            # Calculate fit quality
+            perr = np.sqrt(np.diag(pcov))
+            relative_errors = np.abs(perr / popt)
+            
+            # Check for suspicious fit parameters
+            if relative_errors[1] > 0.5:  # Center position error > 50%
+                raise ValueError(f"Center position uncertainty too high: {relative_errors[1]:.2f}")
+            
+            if curve_type == 'gaussian':
+                result = {
+                    'a': float(popt[0]),
+                    'x0': float(popt[1]),
+                    'sigma': float(popt[2]),
+                    'offset': float(popt[3]),
+                    'snr': float(snr),
+                    'rel_errors': [float(re) for re in relative_errors]
+                }
+            elif curve_type == 'lorentzian':
+                result = {
+                    'a': float(popt[0]),
+                    'x0': float(popt[1]),
+                    'gamma': float(popt[2]),
+                    'offset': float(popt[3]),
+                    'snr': float(snr),
+                    'rel_errors': [float(re) for re in relative_errors]
+                }
+            
+            return result
+            
+        except Exception as e:
+            raise e
     
     # Validate session
     if not session_id:
-        return "Session ID is required to get scan data"
+        response["error"] = "Session ID is required to get scan data"
+        return response
+        
     if session_id not in sessions:
-        return f"Session {session_id} not found. Please create a new session first."
+        response["error"] = f"Session {session_id} not found. Please create a new session first."
+        return response
     
     session = sessions[session_id]
     
     # Check if the object exists
     if object_name not in session["objects"]:
         available = ", ".join(session["objects"].keys())
-        return f"Object '{object_name}' not found in session {session_id}. Available objects: {available if available else 'none'}"
+        response["error"] = f"Object '{object_name}' not found in session {session_id}. Available objects: {available if available else 'none'}"
+        return response
     
     obj = session["objects"][object_name]
     
     # Verify fit_type is valid
     if fit_type not in ["none", "gaussian", "lorentzian"]:
-        return f"Invalid fit_type: {fit_type}. Must be 'none', 'gaussian', or 'lorentzian'."
+        response["error"] = f"Invalid fit_type: {fit_type}. Must be 'none', 'gaussian', or 'lorentzian'."
+        return response
     
     try:
         # Extract scan data from experiment object
         if not hasattr(obj, 'last_scan'):
-            return f"Object '{object_name}' does not have 'last_scan' attribute"
+            response["error"] = f"Object '{object_name}' does not have 'last_scan' attribute"
+            return response
         
         last_scan = obj.last_scan
         if not isinstance(last_scan, dict):
-            return f"'last_scan' attribute is not a dictionary"
+            response["error"] = f"'last_scan' attribute is not a dictionary"
+            return response
         
         # Extract required scan data
         param_name = last_scan.get('param_name')
@@ -286,7 +347,8 @@ def get_scan_data_image(
         scan_results = last_scan.get('scan_results')
         
         if param_name is None or scan_params is None or scan_results is None:
-            return f"Missing required data in last_scan: expected 'param_name', 'scan_params', and 'scan_results'"
+            response["error"] = f"Missing required data in last_scan: expected 'param_name', 'scan_params', and 'scan_results'"
+            return response
         
         # Convert data to numpy arrays for plotting and fitting
         x_data = np.array(scan_params)
@@ -300,6 +362,7 @@ def get_scan_data_image(
         
         # Fit curve if requested
         fit_params = None
+        fit_quality_message = ""
         if fit_type in ['gaussian', 'lorentzian']:
             try:
                 fit_params = fit_curve_func(x_data, y_data, curve_type=fit_type)
@@ -310,20 +373,29 @@ def get_scan_data_image(
                 if fit_type == 'gaussian':
                     y_fit = gaussian(x_smooth, fit_params['a'], fit_params['x0'], 
                                     fit_params['sigma'], fit_params['offset'])
+                    fit_quality_message = f"SNR: {fit_params['snr']:.2f}, Center error: {fit_params['rel_errors'][1]:.2%}"
                     plt.plot(x_smooth, y_fit, 'r-', label=f'Gaussian fit (center={fit_params["x0"]:.4f})')
                 else:  # lorentzian
                     y_fit = lorentzian(x_smooth, fit_params['a'], fit_params['x0'], 
                                       fit_params['gamma'], fit_params['offset'])
+                    fit_quality_message = f"SNR: {fit_params['snr']:.2f}, Center error: {fit_params['rel_errors'][1]:.2%}"
                     plt.plot(x_smooth, y_fit, 'r-', label=f'Lorentzian fit (center={fit_params["x0"]:.4f})')
                 
                 # Add peak position indicator
                 plt.axvline(x=fit_params['x0'], color='green', linestyle='--', alpha=0.7)
                 
+                # Add fit quality info
+                plt.text(0.02, 0.95, fit_quality_message, 
+                        horizontalalignment='left', transform=plt.gca().transAxes, 
+                        color='darkgreen', bbox=dict(facecolor='white', alpha=0.8))
+                
+                response["fit_performed"] = True
+                
             except Exception as fit_error:
-                plt.text(0.5, 0.95, f"Fit error: {str(fit_error)}", 
+                fit_message = f"Fit error: {str(fit_error)}"
+                plt.text(0.5, 0.95, fit_message, 
                         horizontalalignment='center', transform=plt.gca().transAxes, 
                         color='red', bbox=dict(facecolor='white', alpha=0.8))
-                print(f"Error during curve fitting: {fit_error}")
         
         # Set plot labels and title
         plt.xlabel(param_name)
@@ -343,10 +415,10 @@ def get_scan_data_image(
                 # Save the figure
                 plt.savefig(save_path, bbox_inches='tight', dpi=150)
                 save_message = f"Image saved to: {save_path}"
-                print(save_message)
+                response["save_message"] = save_message
             except Exception as save_error:
-                save_message = f"Failed to save image: {save_error}"
-                print(save_message)
+                save_message = f"Failed to save image: {str(save_error)}"
+                response["save_error"] = save_message
         
         # Convert to PNG for returning
         buf = io.BytesIO()
@@ -360,44 +432,28 @@ def get_scan_data_image(
         # Store the fit params if requested and available
         if store_as and fit_params:
             session["objects"][store_as] = fit_params
-            print(f"Stored fit parameters as '{store_as}' in session {session_id}")
-            if 'x0' in fit_params:
-                print(f"Peak center: {fit_params['x0']}")
         
-        if fit_params is None:
-            # Return just the image in a dictionary
-            return {
-                "image": Image(data=png_data, format="png"),
-                "fit_performed": False
-            }
-        else:
-            # Return the image with fit parameters
-            return {
-                "image": Image(data=png_data, format="png"),
-                "fit_performed": True,
+        # Set the response data
+        response["success"] = True
+        response["image"] = Image(data=png_data, format="png")
+        
+        # Add fit parameters to response if available
+        if fit_params:
+            response.update({
                 "center": float(fit_params['x0']),
-                # Could add more parameters if needed
-            }
+                "snr": float(fit_params['snr']),
+                "amplitude": float(fit_params['a']),
+                "offset": float(fit_params['offset']),
+                "width": float(fit_params['sigma'] if fit_type == 'gaussian' else fit_params['gamma'])
+            })
+        
+        return response
         
     except Exception as e:
         import traceback
         error_traceback = traceback.format_exc()
-        return f"Error processing scan data: {e}\n\nTraceback:\n{error_traceback}"
-
-# # Import a module from a file path
-# def import_module_from_path(module_name: str, module_path: str):
-#     """Import a module from a file path with a custom name."""
-#     try:
-#         spec = importlib.util.spec_from_file_location(module_name, module_path)
-#         if spec is None or spec.loader is None:
-#             return None
-#         module = importlib.util.module_from_spec(spec)
-#         sys.modules[module_name] = module
-#         spec.loader.exec_module(module)
-#         return module
-#     except Exception as e:
-#         print(f"Error importing module from {module_path}: {e}")
-#         return None
+        response["error"] = f"Error processing scan data: {str(e)}"
+        return response
 
 # Import a module from a file path
 def import_module_from_path(module_name: str, module_path: str):
@@ -528,6 +584,43 @@ def create_session(ctx: Context = None) -> str:
         return f"Created new session with ID: {session_id}"
     else:
         return f"Created session {session_id}, but failed to import module from {module_path}."
+
+# Tool to close an existing session
+@mcp.tool()
+def close_session(session_id: str = None, ctx: Context = None) -> str:
+    """
+    Close an existing session and clean up its resources.
+    
+    Args:
+        session_id: The ID of the session to close. If not provided, 
+                   will attempt to close the current session.
+    
+    Returns:
+        A message indicating whether the session was successfully closed.
+    """
+    if session_id is None:
+        return "Error: No session_id provided. Please specify a session to close."
+    
+    if session_id not in sessions:
+        return f"Error: Session {session_id} not found."
+    
+    try:
+        # Perform any cleanup needed for session objects
+        session_objects = sessions[session_id].get("objects", {})
+        for obj_name, obj in session_objects.items():
+            # Close any resources that need explicit closing
+            if hasattr(obj, "close") and callable(getattr(obj, "close")):
+                try:
+                    obj.close()
+                except Exception as e:
+                    print(f"Warning: Failed to close object {obj_name}: {str(e)}")
+        
+        # Remove the session from the sessions dictionary
+        del sessions[session_id]
+        return f"Successfully closed session with ID: {session_id}"
+    
+    except Exception as e:
+        return f"Error closing session {session_id}: {str(e)}"
 
 # Tool to execute a function and store the result
 @mcp.tool()
@@ -952,64 +1045,55 @@ def list_sessions(ctx: Context = None) -> str:
     
     return result
 
-# # Tool to debug environment
-# @mcp.tool()
-# def debug_environment(ctx: Context = None) -> str:
-#     """
-#     Debug the environment variables and path settings.
-#     """
-#     import sys
-    
-#     result = "Environment debug information:\n\n"
-    
-#     # Check environment variables
-#     result += "Environment Variables:\n"
-#     result += f"MODULE_PATH = {os.environ.get('MODULE_PATH', 'Not set')}\n"
-#     result += f"MODULE_NAME = {os.environ.get('MODULE_NAME', 'Not set')}\n\n"
-    
-#     # Check Python path
-#     result += "Python Path:\n"
-#     for path in sys.path:
-#         result += f"- {path}\n"
-#     result += "\n"
-    
-#     # Check if module can be imported
-#     module_path = os.environ.get("MODULE_PATH")
-#     if module_path:
-#         try:
-#             module_name = os.environ.get("MODULE_NAME", "custom_module")
-#             module = import_module_from_path(module_name, module_path)
-#             if module:
-#                 result += f"Successfully imported module from {module_path}\n"
-#                 result += "Available functions:\n"
-#                 for name, obj in inspect.getmembers(module):
-#                     if inspect.isfunction(obj) and not name.startswith('_'):
-#                         result += f"- {name}{inspect.signature(obj)}\n"
-#             else:
-#                 result += f"Failed to import module from {module_path}\n"
-#         except Exception as e:
-#             import traceback
-#             result += f"Error importing module: {e}\n"
-#             result += traceback.format_exc()
-#     else:
-#         result += "No module path specified\n"
-    
-#     # Check current working directory
-#     result += f"\nCurrent working directory: {os.getcwd()}\n"
-    
-#     # Check if file exists
-#     if module_path:
-#         result += f"File exists: {os.path.exists(module_path)}\n"
-    
-#     return result
+# Add a simple handler for the root path
+async def root_handler(request):
+    return PlainTextResponse("X-Ray MCP Server is running. Connect to /sse for SSE endpoint.")
 
+def create_starlette_app(mcp_server, *, debug: bool = False) -> Starlette:
+    """Create a Starlette application that can serve the provided mcp server with SSE."""
+    sse = SseServerTransport("/messages")
+
+    async def handle_sse(request):
+        print("SSE connection request received")
+        try:
+            async with sse.connect_sse(
+                request.scope,
+                request.receive,
+                request._send,
+            ) as (read_stream, write_stream):
+                print("SSE connection established, running MCP server")
+                await mcp_server.run(
+                    read_stream,
+                    write_stream,
+                    mcp_server.create_initialization_options(),
+                )
+        except Exception as e:
+            print(f"Error in SSE handler: {e}")
+            import traceback
+            traceback.print_exc()
+            raise
+
+    return Starlette(
+        debug=debug,
+        routes=[
+            Route("/", endpoint=root_handler),
+            Route("/sse", endpoint=handle_sse),
+            Mount("/messages", app=sse.handle_post_message),
+        ],
+    )
 
 def main():
     parser = argparse.ArgumentParser(description="Python Interpreter MCP Server")
     parser.add_argument("--module-path", "-path", type=str, default="xrayexpt.py",
-                        help="Path to the Python module to load")
+                      help="Path to the Python module to load")
     parser.add_argument("--module-name", "-name", type=str, default="custom_module", 
-                        help="Name to assign to the loaded module (default: custom_module)")
+                      help="Name to assign to the loaded module (default: custom_module)")
+    parser.add_argument("--sse", action="store_true", 
+                      help="Run in SSE mode instead of stdio")
+    parser.add_argument("--port", type=int, default=3001,
+                      help="Port to use for SSE mode (default: 3001)")
+    parser.add_argument("--host", type=str, default="0.0.0.0",
+                      help="Host to bind to for SSE mode (default: 0.0.0.0)")
     
     args, unknown = parser.parse_known_args()
     
@@ -1022,8 +1106,22 @@ def main():
     if "MODULE_PATH" not in os.environ:
         print("Warning: MODULE_PATH not set. Please use --module-path option or set MODULE_PATH environment variable.")
     
-    # Run the MCP server
-    mcp.run()
+    # Run the MCP server in the appropriate mode
+    if args.sse:
+        print(f"Starting MCP server in SSE mode on {args.host}:{args.port}")
+        # Get the internal MCP server from FastMCP
+        mcp_server = mcp._mcp_server  # Access internal server
+        
+        # Create the Starlette app with SSE support
+        starlette_app = create_starlette_app(mcp_server, debug=True)
+        
+        # Run the server with verbose logging
+        print(f"SSE endpoint available at http://{args.host}:{args.port}/sse")
+        uvicorn.run(starlette_app, host=args.host, port=args.port, log_level="debug")
+    else:
+        print("Starting MCP server in stdio mode")
+        # Run in stdio mode (original behavior)
+        mcp.run()
 
 if __name__ == "__main__":
     main()
