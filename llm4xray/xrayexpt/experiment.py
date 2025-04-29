@@ -152,7 +152,7 @@ class XrayExperiment:
                 # If overwrite is not set, just print a message
                 # and do not add the reflection
                 added_flag = False
-                print(f"Reflection with tag {tag} already exists. Use overwrite=True to replace it.")
+                raise ValueError(f"Reflection with tag {tag} already exists. Use overwrite=True to replace it.")
         else:
             # Name doesn't exist yet, add the reflection
             self.ubcalc.add_reflection(
@@ -167,7 +167,8 @@ class XrayExperiment:
         if added_flag:
             self._existing_reflections.append(tag)
         else:
-            print(f"Reflection {tag} was not added.")
+            # print(f"Reflection {tag} was not added.")
+            raise ValueError(f"Reflection {tag} was not added. It already exists and overwrite is set to False.")
             # If it was not added, we don't need to update the list
 
         return self
