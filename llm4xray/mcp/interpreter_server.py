@@ -1,3 +1,7 @@
+'''
+Model context protocol (MCP) created by Claude-3.7
+'''
+
 import importlib.util
 import os
 import sys

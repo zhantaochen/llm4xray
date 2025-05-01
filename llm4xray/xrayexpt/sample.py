@@ -39,6 +39,49 @@ def process_angles(orientation_config):
     
     return np.array(angles)
 
+def get_initial_orientation(reciprocal_lattice):
+    """
+    Calculate the orientation matrix U that is defined as rotating from the "origin" reciprocal lattice (in diffcalc's convention) such that:
+    - a* along x-axis
+    - b* in x-y plane
+    - c* by right-hand rule
+    
+    Parameters:
+    -----------
+    recip_lattice : numpy.ndarray
+        3x3 matrix where each row is a reciprocal lattice vector [a*; b*; c*]
+        
+    Returns:
+    --------
+    U : numpy.ndarray
+        3x3 rotation matrix representing the initial orientation (i.e., the one defined when loading its cif)
+    """
+    # Extract the reciprocal lattice vectors
+    a_star = reciprocal_lattice[0]
+    
+    # Normalize a*
+    a_star_norm = a_star / np.linalg.norm(a_star)
+    
+    # Calculate a vector in the x-y plane perpendicular to a*
+    # This is needed to keep b* in the x-y plane
+    temp = np.array([0, 0, 1])
+    b_temp = np.cross(temp, a_star_norm)
+    b_temp = b_temp / np.linalg.norm(b_temp)
+    
+    # Calculate the third axis to complete the orthonormal basis
+    c_temp = np.cross(a_star_norm, b_temp)
+    c_temp = c_temp / np.linalg.norm(c_temp)
+    
+    # Create the target orthonormal basis (where we want these vectors to end up)
+    
+    # Source basis (orthonormal basis constructed from reciprocal lattice)
+    source_basis = np.vstack((a_star_norm, b_temp, c_temp))
+    
+    U = source_basis.T
+    
+    return U
+
+
 class Sample:
     def __init__(
         self,
@@ -57,6 +100,8 @@ class Sample:
         else:
             raise ValueError("Invalid structure input")
         
+        # initiate the user defined orientation
+        # this is defined 
         if orientation is None:
             orientation = np.eye(3)
         else:
@@ -64,8 +109,17 @@ class Sample:
             orientation = scipy.spatial.transform.Rotation.from_euler(orientation['convention'], 
                                                                       np.deg2rad(angles_deg)
                                                                       ).as_matrix()
+
+        # user defined orientation
+        # this is the one that is used for actually calculating peak intensities
         self.orientation = orientation
-        
+
+        # get the initial orientation in diffcalc's convention
+        self.orientation_relative = get_initial_orientation(self.structure.lattice.reciprocal_lattice.matrix)
+        # get the complete orientation matrix in diffcalc's convention
+        # this is only used for evaluating the orientation estimation accuracy
+        self.orientation_diffcalc = np.matmul(self.orientation, self.orientation_relative)
+
         if size is None:
             size = (1.0, 1.0, 1.0)
         self.size = size
