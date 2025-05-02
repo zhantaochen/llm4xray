@@ -1,0 +1,52 @@
+
+#======================================================================
+# CRYSTAL DATA
+#----------------------------------------------------------------------
+data_VESTA_phase_1
+
+_chemical_name_common                  'New structure'
+_cell_length_a                         9.816000
+_cell_length_b                         43.443001
+_cell_length_c                         4.870000
+_cell_angle_alpha                      90.000000
+_cell_angle_beta                       90.000000
+_cell_angle_gamma                      90.000000
+_cell_volume                           2076.745682
+_space_group_name_H-M_alt              'I 2 2 2'
+_space_group_IT_number                 23
+
+loop_
+_space_group_symop_operation_xyz
+   'x, y, z'
+   '-x, -y, z'
+   '-x, y, -z'
+   'x, -y, -z'
+   'x+1/2, y+1/2, z+1/2'
+   '-x+1/2, -y+1/2, z+1/2'
+   '-x+1/2, y+1/2, -z+1/2'
+   'x+1/2, -y+1/2, -z+1/2'
+
+loop_
+   _atom_site_label
+   _atom_site_occupancy
+   _atom_site_fract_x
+   _atom_site_fract_y
+   _atom_site_fract_z
+   _atom_site_adp_type
+   _atom_site_U_iso_or_equiv
+   _atom_site_type_symbol
+   Cs         1.0     0.500000     0.000000     0.000000    Uiso  0.050000 Cs
+   Zn         1.0     0.000000     0.000000     0.000000    Uiso  0.050000 Zn
+   S1         1.0     0.643000     0.626800     0.283000    Uiso  0.050000 S
+   S2         1.0     0.619000     0.695500     0.312000    Uiso  0.050000 S
+   S3         1.0     0.619000     0.769200     0.318000    Uiso  0.050000 S
+   S4         1.0     0.642000     0.836000     0.284000    Uiso  0.050000 S
+   S5         1.0     0.321000     0.054700     0.528000    Uiso  0.050000 S
+   N          1.0     0.117000     0.025400     0.231000    Uiso  0.050000 N
+   C1         1.0     0.201000     0.036600     0.349000    Uiso  0.050000 C
+   C2         1.0     0.540000     0.594000     0.390000    Uiso  0.050000 C
+   C3         1.0     0.554000     0.658300     0.409000    Uiso  0.050000 C
+   C4         1.0     0.500000     0.713000     0.500000    Uiso  0.050000 C
+   C5         1.0     0.500000     0.745000     0.500000    Uiso  0.050000 C
+   C6         1.0     0.554000     0.802000     0.419000    Uiso  0.050000 C
+   C7         1.0     0.527000     0.865600     0.348000    Uiso  0.050000 C

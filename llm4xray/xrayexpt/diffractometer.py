@@ -263,7 +263,7 @@ class Diffractometer(torch.nn.Module):
         if sample_orientation is None:
             self.register_buffer('R_U', torch.eye(3))
         else:
-            self.register_buffer('R_U', torch.tensor(sample_orientation).float().T)
+            self.register_buffer('R_U', torch.tensor(sample_orientation).float())
 
         self.detector_params = detector_params
         

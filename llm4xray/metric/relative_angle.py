@@ -193,11 +193,18 @@ def so3_relative_angle(
     R12 = torch.bmm(R1, R2.permute(0, 2, 1))
     return so3_rotation_angle(R12, cos_angle=cos_angle, cos_bound=cos_bound, eps=eps)
 
-def best_so3_relative_angle(
-    R1: torch.Tensor,
-    R2: torch.Tensor,
-    cos_angle: bool = False,
-    cos_bound: float = 1e-4,
-    eps: float = 1e-4,
+def get_min_relative_angle(
+    R_pred, R_target, symm_ops
 ):
-    pass
+    """
+    Calculate the minimum relative angle between a predicted and target rotation matrix
+    considering symmetry operations.
+    """
+    # Compute the relative angles for all symmetry operations
+    angles = torch.rad2deg(so3_relative_angle(
+        symm_ops @ R_target,
+        np.tile(R_pred, (symm_ops.shape[0], 1, 1))
+    ))
+
+    # Return the minimum angle in degrees as a scalar
+    return angles.min().item()

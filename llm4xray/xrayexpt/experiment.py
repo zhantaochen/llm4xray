@@ -8,6 +8,8 @@ from llm4xray.xrayexpt.xrd import TorchXRDCalculator
 from llm4xray.xrayexpt.image import DetectorImage
 from llm4xray.xrayexpt.roi import ROI
 from llm4xray.xrayexpt.helpers import df_to_llm_friendly_format
+from llm4xray.metric.symmetry import get_symmetry_operations
+from llm4xray.metric.relative_angle import get_min_relative_angle
 
 from diffcalc.hkl.calc import HklCalculation
 from diffcalc.hkl.constraints import Constraints
@@ -446,6 +448,17 @@ class XrayExperiment:
         
         return angle_deg
 
+    def evaluate_alignment(self,):
+        """
+        Evaluate the alignment of the sample by calculating the minimum relative angle
+        """
+        R_pred = self.ubcalc.U
+        R_target = self.sample.orientation_diffcalc
+        symm_ops = get_symmetry_operations(self.sample.structure)
+        ang = get_min_relative_angle(
+            R_pred, R_target, symm_ops
+        )
+        return ang
 
     def pa(self):
         """ Print All the parameters of the experiment 
