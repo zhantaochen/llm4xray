@@ -325,6 +325,16 @@ Available options are listed below:
         """
     ```
 
+- Once you finished aligning, you can use the method `expt.evaluate_alignment()` to obtain an evaluation of your performance estimation. This function will return a float number indicating the relative angle between your estimated U matrix and the true one. Specifically, you can call it similar to calling other methods. Below is its function head:
+    ```python
+    def evaluate_alignment(self,):
+        """
+        Evaluate the alignment of the sample by calculating the minimum relative angle
+        """
+    ```
+You will use this function only when you are confident about your alignment. You cannot use this function in the middle of aligning process to guide your alignment. No more adjustment can be made after using this function, unless requested by the user.
+    
+
 ## Sample Alignment Guide
 
 ### Understanding Geometries
@@ -388,4 +398,27 @@ Available options are listed below:
 - The diffractometer may have some misalignments, i.e., the actual angles are slightly different from the nominal angles.
 - **VERY IMPORTANT**: After obtaining detector images, always check if you can see peaks that you are expecting inside, be careful about hot pixels.
 - **VERY IMPORTANT**: Whenever adding diffractometer status as a reference reflection, always check whether the desired peak exists and if it is centered in the detector image.
-- When doing large scan ranges, make sure you request enough number of points. For example, scanning `phi` from 0 to 360 degrees should use at least 180 points. 
+
+### Critical Guidelines for Phi Scanning (In-Plane Orientation Determination)
+
+- **Resolution Requirements**: When scanning phi over large ranges (0-360°), use at least 1 point per degree (360 points for a full rotation) to ensure adequate sampling.
+
+- **Multi-Resolution Strategy** (Highly Recommended):
+  1. **Initial Survey**: Perform a complete 360° scan with moderate resolution (360 points) and increased exposure time (3-5 seconds per point) to identify all potential peaks
+  2. **Medium Resolution**: For regions showing potential peaks, perform targeted scans (10-20° range) with higher resolution (20-30 points)
+  3. **Fine Resolution**: For the most promising peak(s), perform ultra-fine scanning (5-6° range) with 30+ points and extended exposure time (5-10 seconds)
+
+- **Exposure Time Considerations**:
+  - For initial survey scans: 2-5 seconds per point
+  - For fine scans: 5-10 seconds per point
+  - Adjust based on peak intensity - weaker peaks require longer exposures
+
+- **Data Analysis Caution**:
+  - Always confirm actual peaks in raw data before concluding a peak exists
+  - Look for clear, symmetrical intensity distributions with good SNR (>5)
+  - Don't mistake noise or artifacts for actual Bragg peaks
+  - Always verify promising peaks with a detector image after optimization
+
+- **Verification Step**:
+  - After identifying a potential peak position in phi, always optimize other angles (mu, nu) before adding as a reference reflection
+  - Take a final high-exposure detector image to confirm the peak quality and position

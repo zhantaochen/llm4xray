@@ -458,7 +458,7 @@ class XrayExperiment:
         ang = get_min_relative_angle(
             R_pred, R_target, symm_ops
         )
-        return ang
+        return f"Relative angle from the truth is {ang} degrees."
 
     def pa(self):
         """ Print All the parameters of the experiment 
