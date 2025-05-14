@@ -25,7 +25,6 @@ diffractometer:
   chi: 0.0
   eta: 0.0
   mu: 0.0
-
   # initial orientation of the detector
   delta: 0.0
   nu: 0.0
@@ -36,9 +35,10 @@ diffractometer:
 
 
   # misalignment
-  delta_sigma: 2.0 # degrees
-  nu_sigma: 2.0 # degrees
-  phi_sigma: 1.0 # degrees
-  chi_sigma: 1.0 # degrees
-  eta_sigma: 0.5 # degrees
-  mu_sigma: 0.5 # degrees
+  # direct beam nomalization is always the first step
+  delta_sigma: 0.15 # degrees, extreme case 0.16 due to lattice parameter changes, can even be smaller
+  nu_sigma:    0.15 # degrees
+  phi_sigma: 1.5 # degrees
+  eta_sigma: 1.5 # degrees
+  chi_sigma: 2.5 # degrees
+  mu_sigma:  2.5 # degrees
