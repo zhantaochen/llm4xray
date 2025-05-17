@@ -1,0 +1,45 @@
+name: demo_expt_Co3Sn2S2
+
+beam:
+  energy: 7.709 # keV
+  flux: 1e9
+  size: 0.2 # mm of FWHM
+
+sample:
+  structure: ${oc.env:PROJECT_ROOT}/mp-19807.cif
+  orientation: 
+    angles: ['random', 0.0, 0.0]
+    # angles: [23.0, 0.0, 0.0]
+    convention: 'ZYX'
+  size: [1.5, 1.5, 0.05] # mm of FWHM
+
+diffractometer:
+  npix_x: 128
+  npix_z: 128
+  size_x: 100
+  size_z: 100
+  distance: 400
+  n_phi: [0, 0, 1]
+
+  # initial orientation of the sample
+  phi: 0.0
+  chi: 0.0
+  eta: 0.0
+  mu: 0.0
+  # initial orientation of the detector
+  delta: 0.0
+  nu: 0.0
+
+  # beam stop
+  beam_stop_radius: 3.0 # mm
+  beam_stop_distance: 360 # mm
+
+
+  # misalignment
+  # direct beam nomalization is always the first step
+  delta_sigma: 0.15 # degrees, extreme case 0.16 due to lattice parameter changes, can even be smaller
+  nu_sigma:    0.15 # degrees
+  phi_sigma: 1.5 # degrees
+  eta_sigma: 1.5 # degrees
+  chi_sigma: 2.5 # degrees
+  mu_sigma:  2.5 # degrees
