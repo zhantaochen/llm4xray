@@ -532,6 +532,343 @@ result = execute_with_args({arguments})
         error_traceback = traceback.format_exc()
         return f"Error calling method {object_name}.{method_name}() in session {session_id}: {e}\n\nTraceback:\n{error_traceback}"
 
+# Tool to execute terminal-like commands on experiment objects
+@mcp.tool()
+def execute_command(command: str, object_name: str, session_id: str = None, ctx: Context = None):
+    """
+    Execute a terminal-like command on an experiment object.
+    
+    Args:
+        command: The command to execute (e.g., "mv mu 10.5", "dscan eta -1 1 20", "pstart 2.0")
+        object_name: The name of the stored experiment object to operate on
+        session_id: The session ID to use
+    
+    Supported Commands:
+        - mv [motor] [pos]: Move a motor to the specified position
+        - mvr [motor] [pos]: Move a motor by a relative amount
+        - dscan [motor] [start] [finish] [intervals] [time]: Perform a scan
+        - pstart [time]: Collect detector image with specified exposure time
+        - ca [H] [K] [L]: Calculate motor positions for specified HKL
+        - freeze [motor] [angle]: Freeze a motor value for motor position calculation
+        - setlat [a] [b] [c] [alpha] [beta] [gamma]: Set lattice parameters
+        - or0 [H] [K] [L]: Set current position as primary orientation reflection
+        - or1 [H] [K] [L]: Set current position as secondary orientation reflection
+        - ubr [H] [K] [L]: Move to HKL while updating screen
+        - wa: Show positions of all motors
+        - wh: Show motor angles and reciprocal space coordinates
+        - help: List available commands
+    """
+    # Validate session
+    if not session_id:
+        return "Session ID is required to execute a command."
+    if session_id not in sessions:
+        return f"Session {session_id} not found. Please create a new session first."
+    
+    session = sessions[session_id]
+    
+    # Check if the object exists
+    if object_name not in session["objects"]:
+        available = ", ".join(session["objects"].keys())
+        return f"Object '{object_name}' not found in session {session_id}. Available objects: {available if available else 'none'}"
+    
+    obj = session["objects"][object_name]
+    
+    # Parse the command
+    parts = command.strip().split()
+    if not parts:
+        return "No command provided. Type 'help' to see available commands."
+    
+    cmd = parts[0].lower()
+    args = parts[1:]
+    
+    try:
+        # Handle different command types
+        if cmd == "help":
+            # List available commands
+            return """
+Available commands:
+- mv [motor] [pos]: Move a motor to the specified position
+- mvr [motor] [pos]: Move a motor by a relative amount
+- dscan [motor] [start] [finish] [intervals] [time]: Perform a scan
+- pstart [time]: Collect detector image with specified exposure time
+- ca [H] [K] [L]: Calculate motor positions for specified HKL
+- freeze [motor] [angle]: Freeze a motor value for motor position calculation
+- setlat [a] [b] [c] [alpha] [beta] [gamma]: Set lattice parameters
+- or0 [H] [K] [L]: Set current position as primary orientation reflection
+- or1 [H] [K] [L]: Set current position as secondary orientation reflection
+- ubr [H] [K] [L]: Move to HKL while updating screen
+- wh: Show motor angles and reciprocal space coordinates
+- help: Show this help message
+
+Example usage:
+- mv eta 10.5
+- dscan phi -1 1 20 0.5
+- pstart 2.0
+- ca 1 0 1
+- setlat 5.431 5.431 5.431 90 90 90
+"""
+        
+        elif cmd == "mv":
+            # Move a motor: mv motor_name value
+            if len(args) != 2:
+                return f"Usage: mv [motor] [pos]"
+            
+            motor = args[0]
+            try:
+                pos = float(args[1])
+            except ValueError:
+                return f"Error: Motor position must be a number, got '{args[1]}'"
+            
+            if hasattr(obj, "mv"):
+                method = getattr(obj, "mv")
+                result = method(motor, pos)
+                return f"Moved {motor} to {pos}"
+            else:
+                return f"Error: Method 'mv' not found on object '{object_name}'"
+        
+        elif cmd == "mvr":
+            # Move a motor relatively: mvr motor_name value
+            if len(args) != 2:
+                return f"Usage: mvr [motor] [pos]"
+            
+            motor = args[0]
+            try:
+                pos = float(args[1])
+            except ValueError:
+                return f"Error: Motor position must be a number, got '{args[1]}'"
+            
+            if hasattr(obj, "mvr"):
+                method = getattr(obj, "mvr")
+                result = method(motor, pos)
+                return f"Moved {motor} by {pos} (relative)"
+            else:
+                return f"Error: Method 'mvr' not found on object '{object_name}'"
+        
+        elif cmd == "pstart":
+            # Collect detector image: pstart [time=1.0]
+            exposure_time = 1.0  # Default value
+            if len(args) >= 1:
+                try:
+                    exposure_time = float(args[0])
+                except ValueError:
+                    return f"Error: Exposure time must be a number, got '{args[0]}'"
+            
+            # Optional save path if provided
+            save_path = None
+            if len(args) >= 2 and args[1].startswith("save="):
+                save_path = args[1].split("=")[1]
+            
+            if hasattr(obj, "pstart"):
+                result = obj.pstart(time=exposure_time, save_path=save_path)
+                
+                # If the result is a dictionary with an image
+                if isinstance(result, dict) and "image" in result:
+                    return result  # Return the entire result including the image
+                return f"Collected image with exposure time {exposure_time}s"
+            else:
+                return f"Error: Method 'pstart' not found on object '{object_name}'"
+        
+        elif cmd == "dscan":
+            # Perform a scan: dscan motor start finish intervals time
+            if len(args) < 4:
+                return f"Usage: dscan [motor] [start] [finish] [intervals] [time=1.0]"
+            
+            motor = args[0]
+            
+            try:
+                start = float(args[1])
+                finish = float(args[2])
+                intervals = int(args[3])
+            except ValueError:
+                return f"Error: Invalid parameters. Start and finish must be numbers, intervals must be an integer."
+            
+            # Optional time parameter
+            exposure_time = 1.0
+            if len(args) >= 5:
+                try:
+                    exposure_time = float(args[4])
+                except ValueError:
+                    return f"Error: Exposure time must be a number, got '{args[4]}'"
+            
+            # Optional fit_type parameter
+            fit_type = None
+            if len(args) >= 6 and args[5].startswith("fit="):
+                fit_type = args[5].split("=")[1]
+            
+            if hasattr(obj, "dscan"):
+                method = getattr(obj, "dscan")
+                result = method(motor, start, finish, intervals=intervals, time=exposure_time, fit_type=fit_type)
+                
+                # If the result is a dictionary with an image
+                if isinstance(result, dict) and "image" in result:
+                    return result  # Return the entire result including the image
+                return f"Completed scan of {motor} from {start} to {finish} with {intervals} intervals"
+            else:
+                return f"Error: Method 'dscan' not found on object '{object_name}'"
+        
+        elif cmd == "ca":
+            # Calculate motor positions: ca H K L
+            if len(args) != 3:
+                return f"Usage: ca [H] [K] [L]"
+            
+            try:
+                h = float(args[0])
+                k = float(args[1])
+                l = float(args[2])
+            except ValueError:
+                return f"Error: H, K, L must be numbers"
+            
+            if hasattr(obj, "ca"):
+                method = getattr(obj, "ca")
+                result = method(h, k, l)
+                
+                # Format the result based on its type
+                if isinstance(result, dict):
+                    return "\n".join([f"{motor} = {value}" for motor, value in result.items()])
+                return f"Calculated motor positions for HKL({h}, {k}, {l}): {result}"
+            else:
+                return f"Error: Method 'ca' not found on object '{object_name}'"
+        
+        elif cmd == "freeze":
+            # Freeze a motor value: freeze motor angle
+            if len(args) != 2:
+                return f"Usage: freeze [motor] [angle]"
+            
+            motor = args[0]
+            try:
+                angle = float(args[1])
+            except ValueError:
+                return f"Error: Angle must be a number, got '{args[1]}'"
+            
+            if hasattr(obj, "freeze"):
+                method = getattr(obj, "freeze")
+                result = method(motor, angle)
+                return f"Froze {motor} at {angle}"
+            else:
+                return f"Error: Method 'freeze' not found on object '{object_name}'"
+        
+        elif cmd == "setlat":
+            # Set lattice parameters: setlat a b c alpha beta gamma
+            if len(args) != 6:
+                return f"Usage: setlat [a] [b] [c] [alpha] [beta] [gamma]"
+            
+            try:
+                a = float(args[0])
+                b = float(args[1])
+                c = float(args[2])
+                alpha = float(args[3])
+                beta = float(args[4])
+                gamma = float(args[5])
+            except ValueError:
+                return f"Error: Lattice parameters must be numbers"
+            
+            if hasattr(obj, "setlat"):
+                method = getattr(obj, "setlat")
+                result = method(a, b, c, alpha, beta, gamma)
+                return f"Set lattice parameters: a={a}, b={b}, c={c}, α={alpha}°, β={beta}°, γ={gamma}°"
+            else:
+                return f"Error: Method 'setlat' not found on object '{object_name}'"
+        
+        elif cmd == "or0":
+            # Set primary orientation reflection: or0 H K L
+            if len(args) != 3:
+                return f"Usage: or0 [H] [K] [L]"
+            
+            try:
+                h = float(args[0])
+                k = float(args[1])
+                l = float(args[2])
+            except ValueError:
+                return f"Error: H, K, L must be numbers"
+            
+            if hasattr(obj, "or0"):
+                method = getattr(obj, "or0")
+                result = method(h, k, l)
+                return f"Set current position as primary orientation reflection for HKL({h}, {k}, {l})"
+            else:
+                return f"Error: Method 'or0' not found on object '{object_name}'"
+        
+        elif cmd == "or1":
+            # Set secondary orientation reflection: or1 H K L
+            if len(args) != 3:
+                return f"Usage: or1 [H] [K] [L]"
+            
+            try:
+                h = float(args[0])
+                k = float(args[1])
+                l = float(args[2])
+            except ValueError:
+                return f"Error: H, K, L must be numbers"
+            
+            if hasattr(obj, "or1"):
+                method = getattr(obj, "or1")
+                result = method(h, k, l)
+                return f"Set current position as secondary orientation reflection for HKL({h}, {k}, {l})"
+            else:
+                return f"Error: Method 'or1' not found on object '{object_name}'"
+        
+        elif cmd == "ubr":
+            # Move to HKL while updating screen: ubr H K L
+            if len(args) != 3:
+                return f"Usage: ubr [H] [K] [L]"
+            
+            try:
+                h = float(args[0])
+                k = float(args[1])
+                l = float(args[2])
+            except ValueError:
+                return f"Error: H, K, L must be numbers"
+            
+            if hasattr(obj, "ubr"):
+                method = getattr(obj, "ubr")
+                result = method(h, k, l)
+                return f"Moved to HKL({h}, {k}, {l})"
+            else:
+                return f"Error: Method 'ubr' not found on object '{object_name}'"
+        
+        elif cmd == "wh":
+            # Show motor angles and reciprocal space coordinates
+            if hasattr(obj, "wh"):
+                method = getattr(obj, "wh")
+                result = method()
+                
+                # Format the result based on its type
+                if isinstance(result, dict):
+                    return "\n".join([f"{param} = {value}" for param, value in result.items()])
+                return str(result)
+            else:
+                return f"Error: Method 'wh' not found on object '{object_name}'"
+        
+        else:
+            # Try to handle as a generic method call if it matches an existing method
+            if hasattr(obj, cmd):
+                method = getattr(obj, cmd)
+                
+                # Convert all arguments to the appropriate type if possible
+                converted_args = []
+                for arg in args:
+                    try:
+                        # Try to convert to int or float if it looks like a number
+                        if arg.isdigit():
+                            converted_args.append(int(arg))
+                        elif arg.replace('.', '', 1).isdigit() and arg.count('.') <= 1:
+                            converted_args.append(float(arg))
+                        else:
+                            converted_args.append(arg)
+                    except:
+                        converted_args.append(arg)
+                
+                result = method(*converted_args)
+                return f"Executed {cmd} with result: {result}"
+            else:
+                return f"Unknown command: {cmd}. Type 'help' to see available commands."
+    
+    except Exception as e:
+        import traceback
+        error_traceback = traceback.format_exc()
+        return f"Error executing command '{command}' on object '{object_name}': {e}\n\nTraceback:\n{error_traceback}"
+
+
 # Tool to get object information
 @mcp.tool()
 def get_object_info(object_name: str = None, session_id: str = None, ctx: Context = None) -> str:

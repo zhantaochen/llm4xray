@@ -72,71 +72,101 @@ You may use the MCP tool `call_method` to make use of the `expt.get_sample_infor
 ```json
 {
     "create_session": {
-      "description": "Creates a new session with its own global state",
-      "parameters": {},
-      "returns": "Session information including session ID"
+        "description": "Creates a new session with its own global state",
+        "parameters": {},
+        "returns": "Session information including session ID"
     },
     "close_session": {
-      "description": "Closes an existing session and cleans up its resources",
-      "parameters": {
+        "description": "Closes an existing session and cleans up its resources",
+        "parameters": {
         "session_id": "ID of the session to close"
-      },
-      "returns": "Message indicating whether the session was successfully closed"
+        },
+        "returns": "Message indicating whether the session was successfully closed"
     },
     "list_sessions": {
-      "description": "Lists all active sessions",
-      "parameters": {},
-      "returns": "Information about all active sessions including object counts"
+        "description": "Lists all active sessions",
+        "parameters": {},
+        "returns": "Information about all active sessions including object counts"
     },
     "list_functions": {
-      "description": "Lists all available functions in the loaded module",
-      "parameters": {},
-      "returns": "List of available functions with signatures and documentation"
+        "description": "Lists all available functions in the loaded module",
+        "parameters": {},
+        "returns": "List of available functions with signatures and documentation"
     },
     "execute_function": {
-      "description": "Executes a function from the loaded module and optionally stores the result",
-      "parameters": {
+        "description": "Executes a function from the loaded module and optionally stores the result",
+        "parameters": {
         "function_name": "Name of the function to execute",
         "arguments": "String representing the arguments to pass to the function in Python syntax (optional)",
         "session_id": "Session ID to use (optional, creates new session if not provided)",
         "store_as": "Name to store the result under (optional)"
-      },
-      "returns": "Result of the function execution"
+        },
+        "returns": "Result of the function execution"
     },
     "execute_code": {
-      "description": "Executes arbitrary Python code within a session",
-      "parameters": {
+        "description": "Executes arbitrary Python code within a session",
+        "parameters": {
         "code": "Python code to execute",
         "session_id": "Session ID to use (optional, creates new session if not provided)",
         "store_as": "Name to store the last expression result under (optional)"
-      },
-      "returns": "Output from code execution"
+        },
+        "returns": "Output from code execution"
+    },
+    "execute_command": {
+        "description": "Executes a terminal-like command on an experiment object",
+        "parameters": {
+            "command": "Command string to execute (e.g., 'mv eta 10.5', 'dscan phi -1 1 20 0.5')",
+            "object_name": "Name of the stored experiment object to operate on",
+            "session_id": "Session ID to use"
+        },
+        "returns": "Result of the command execution, may include images and data for visualization commands",
+        "supported_commands": [
+            "mv [motor] [pos] - Move a motor to the specified position",
+            "mvr [motor] [pos] - Move a motor by a relative amount",
+            "dscan [motor] [start] [finish] [intervals] [time] - Perform a detector scan",
+            "pstart [time] - Collect detector image with specified exposure time",
+            "ca [H] [K] [L] - Calculate motor positions for specified HKL",
+            "freeze [motor] [angle] - Freeze a motor value for motor position calculation",
+            "setlat [a] [b] [c] [alpha] [beta] [gamma] - Set lattice parameters",
+            "or0 [H] [K] [L] - Set current position as primary orientation reflection",
+            "or1 [H] [K] [L] - Set current position as secondary orientation reflection",
+            "ubr [H] [K] [L] - Move to HKL while updating screen",
+            "wh - Show motor angles and reciprocal space coordinates",
+            "help - List available commands"
+        ],
+        "examples": [
+            "execute_command(command='mv eta 10.5', object_name='expt', session_id='session1')",
+            "execute_command(command='dscan phi -1 1 20 0.5', object_name='expt', session_id='session1')",
+            "execute_command(command='pstart 2.0', object_name='expt', session_id='session1')",
+            "execute_command(command='ca 1 0 1', object_name='expt', session_id='session1')",
+            "execute_command(command='wh', object_name='expt', session_id='session1')"
+        ]
     },
     "call_method": {
-      "description": "Calls a method on a previously stored object",
-      "parameters": {
+        "description": "Calls a method on a previously stored object",
+        "parameters": {
         "object_name": "Name of the stored object",
         "method_name": "Name of the method to call",
         "arguments": "String representing arguments to pass to the method (optional)",
         "session_id": "Session ID to use",
         "store_as": "Name to store the result under (optional)"
-      },
-      "returns": "Result of the method call"
+        },
+        "returns": "Result of the method call"
     },
     "get_object_info": {
-      "description": "Gets information about stored objects in a session",
-      "parameters": {
+        "description": "Gets information about stored objects in a session",
+        "parameters": {
         "object_name": "Name of the object to get information about (optional, lists all if not provided)",
         "session_id": "Session ID to use"
-      },
-      "returns": "Information about the object or list of all objects"
+        },
+        "returns": "Information about the object or list of all objects"
     },
     "load_env": {
-      "description": "Loads environment variables from the specified .env file",
-      "parameters": {
+        "description": "Loads environment variables from the specified .env file",
+        "parameters": {
         "env_file": "Path to the .env file to load"
-      },
-      "returns": "Dictionary of loaded environment variables"
+        },
+        "returns": "Dictionary of loaded environment variables"
     }
 }
 ```
@@ -181,61 +211,151 @@ Available options are listed below:
         """
     ```
 
+- Use the `execute_command` MCP tool to set the crystal lattice parameters with the following syntax:
+    - `execute_command(command="setlat [a] [b] [c] [alpha] [beta] [gamma]", object_name="expt", session_id="session1")`, where:
+        - `[a]`, `[b]`, `[c]` are the lattice constants in Ångströms (float numbers)
+        - `[alpha]`, `[beta]`, `[gamma]` are the lattice angles in degrees (float numbers)
+    - Examples:
+        - Set parameters for a cubic silicon crystal:
+          `execute_command(command="setlat 5.431 5.431 5.431 90 90 90", object_name="expt", session_id="session1")`
+        - Set parameters for a hexagonal crystal:
+          `execute_command(command="setlat 3.25 3.25 5.21 90 90 120", object_name="expt", session_id="session1")`
+        - Set parameters for a monoclinic crystal:
+          `execute_command(command="setlat 5.145 5.207 5.329 90 99.23 90", object_name="expt", session_id="session1")`
+    - This function returns the updated class object `expt`.
+    - Note:
+        - Use this command if you want to refine the orientation matrix estimation, this can be useful when the provided lattice parameters are not accurate enough such as due to thermal expansion or other effects. 
+        - This command will only affect the information provided through the `expt.get_sample_information()` method, and will not affect the actual diffractometer status.
+        - This command also does not directly affect the UB matrix calculation, but it can be used to refine the orientation matrix estimation.
 
-- To set any of the motor angles (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`), you can use the the `call_method` with following entries:
-    - object_name: the created experiment object, e.g., `expt`
-    - method_name: `mv`
-    - arguments: 
-        - `motor`: str, any motors you want to move
-        - `value`: float, the values you want 
-    - session_id: use the same existing session id (typically create one and use it consistently)
-    - store_as: not required but feel free to use this as you see fit
-    
-    ```python
-        def mv(self, motor, value):
-        """
-        Move the specified motor to the given value.
-        
-        Args:
-            motor (str): the name of the motor to move
-            value (float): the value to move the motor to
-            
-        Returns:
-            self
-        """
-    ```
+- Use the `execute_command` MCP tool to move a motor (`mu`, `phi`, `chi`, `eta`, `delta`, `nu`) to a specific position with the following syntax: 
+    - `execute_command(command="mv [motor] [value]", object_name="expt", session_id="session1")`, where:
+        - `[motor]` is the name of the motor to move (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
+        - `[value]` is the desired position (float number in degrees)
+    - Examples:
+        - Move `eta` to 10.5 degrees: `execute_command(command="mv eta 10.5", object_name="expt", session_id="session1")`
+        - Move `phi` to -45 degrees: `execute_command(command="mv phi -45.0", object_name="expt", session_id="session1")`
 
-- To get a detector image, use the `get_detector_image` method with following entries:
-    - session_id: use the same existing session id (typically create one and use it consistently)
-    - object_name: the created experiment object, e.g., `expt`
-    - method_name: `meas` (MEASure), the function itself returns an array but the mcp tool will prepare it as an image for you
-    - arguments: for example, `exposure_time=5.0` in seconds, set it as you see fit, you can also leave it blank which corresponds to `exposure_time=1.0`
-    - colormap: any colormaps supported by plain matplotlib
-    - store_as: not required but feel free to use this as you see fit
-    - save_path: /path/to/save/detector_image.png
+- Use the `execute_command` MCP tool to move a motor (`mu`, `phi`, `chi`, `eta`, `delta`, `nu`) to a new position relatively from the current position with the following syntax: 
+    - `execute_command(command="mvr [motor] [value]", object_name="expt", session_id="session1")`, where:
+        - `[motor]` is the name of the motor to move (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
+        - `[value]` is the desired position (float number in degrees)
+    - Examples:
+        - Move `eta` by 1.5 degrees: `execute_command(command="mvr eta 1.5", object_name="expt", session_id="session1")`
+        - Move `phi` by -4.5 degrees: `execute_command(command="mvr phi -4.5", object_name="expt", session_id="session1")`
 
-- To see the current diffractometer status, use the `call_method` MCP tool with following entries:
-    - object_name: the created experiment object, e.g., `expt`
-    - method_name: `wh` (WHere)
-    - arguments: none is required
-    - session_id: use the same existing session id (typically create one and use it consistently)
-    - store_as: not required but feel free to use this as you see fit
+- Use the `execute_command` MCP tool to display current motor positions and reciprocal space coordinates with the following syntax:
+    - `execute_command(command="wh", object_name="expt", session_id="session1")`
+    - This command takes no additional parameters
+    - It shows the current motor angles (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`) and the corresponding position in reciprocal space (H, K, L)
+    - Examples:
+        - Display current positions and coordinates:
+          `execute_command(command="wh", object_name="expt", session_id="session1")`
+        - The result will typically show something like after the orientation matrix (a.k.a. UB matrix) is set:
+            ```
+            H K L = -2.99995 0.00000 0.04637    Lambda = 1.60830 Two Theta = 62.59544
 
-- To scan a parameter for a range, use the `call_method` MCP tool with following entries:
-    - Remember to set an appropriate ROI for your scan!
-    - object_name: the created experiment object, e.g., `expt`
-    - method_name: `scan` (SCAN)
-    - arguments: 
-        - `param: str`: any one of `mu`, `phi`, `chi`, `eta`, `delta`, `nu`
-        - `scan_start: float`: the beginning point of scan
-        - `scan_end: float`: the end point of scan
-        - `num_points: int=20`: the number of scan points
-        - `exposure_time: float=1.0`: exposure time for each scanned point 
-    - session_id: use the same existing session id (typically create one and use it consistently)
-    - store_as: not required but feel free to use this as you see fit
-    - The scan results will be saved automatically as `expt.last_scan`, and new scan will overwrite this attribute
-        - You can plot the scan data and optionally fit it with another MCP tool `get_scan_data_image`, which will try to fetch the `expt.last_scan`
-        - This function `expt.scan` will return an updated `expt` with `expt.last_scan` available
+                Beta       Psi       Tau       Qaz       Naz
+            0.00000 -90.00000  90.00000   0.00000  90.00000
+
+                del       eta       chi       phi        nu        mu
+            0.00000   0.00000  90.00000  53.00000  62.59544  31.29772
+            ```
+            - Here, `H`, `L`, `L` are estimated reciprocal space Miller index if the orientation matrix has been set. `Lambda` is the incident beam wavelength in Ångströms, and `Beta`, `Psi`, `Tau`, `Qaz`, `Naz` are the virtual angles. The `del` represents the `delta` motor angle. The rest is self-explanatory.
+
+        - When the orientation matrix is not set (typically when you are still searching for reference reflections in the beginning), the result will typically show something like:
+            ```
+            H K L = nan nan nan    Lambda = 1.60830 Two Theta = nan
+
+                Beta       Psi       Tau       Qaz       Naz
+                nan       nan       nan       nan       nan
+
+                del       eta       chi       phi        nu        mu
+            0.00000   0.00000   0.00000   0.00000  43.51120  21.36000
+            ```
+
+- Use the `execute_command` MCP tool to collect a detector image with a specified exposure time:
+    - `execute_command(command="pstart [time] [save] [colormap]", object_name="expt", session_id="session1")`, where:
+        - `[time]`: the exposure time in seconds (optional, default is 1.0)
+        - `[save]`: optional path to save the image file (e.g., "detector_image.png")
+        - `[colormap]`: optional matplotlib colormap to use for visualization (default is 'viridis')
+    - Examples:
+        - Collect an image with the default 1-second exposure: `execute_command(command="pstart", object_name="expt", session_id="session1")`
+        - Collect with 1.5-second exposure and save with a specific colormap: `execute_command(command="pstart 1.5 save=detector_image.png colormap=hot", object_name="expt", session_id="session1")`
+
+- Use the `execute_command` MCP tool to perform a linear scan of a motor with the following syntax:
+    - `execute_command(command="dscan [motor] [start] [finish] [intervals] [time]", object_name="expt", session_id="session1")`, where:
+        - `[motor]` is the name of the motor to scan (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
+        - `[start]` is the starting position relative to the current position (float number in degrees)
+        - `[finish]` is the ending position relative to the current position (float number in degrees)
+        - `[intervals]` is the number of points to scan (integer)
+        - `[time]` is the exposure time in seconds for each point (float number, optional, default: 1.0)
+    - Examples:
+        - Scan `phi` from -1° to 1° with 20 intervals and 0.5 second exposure per point:
+          `execute_command(command="dscan phi -1 1 20 0.5", object_name="expt", session_id="session1")`
+        - Scan `eta` from -2° to 2° with 40 intervals and default exposure time:
+          `execute_command(command="dscan eta -2 2 40", object_name="expt", session_id="session1")`
+        - Scan with Gaussian fitting enabled:
+          `execute_command(command="dscan phi -1 1 20 0.5 fit=gaussian", object_name="expt", session_id="session1")`
+
+- Use the `execute_command` MCP tool to set orientation reflections for calculating the UB matrix with the following syntax:
+    - Primary orientation reflection (`or0`):
+      `execute_command(command="or0 [H] [K] [L]", object_name="expt", session_id="session1")`, where:
+        - `[H]`, `[K]`, `[L]` are the Miller indices (float numbers) that correspond to the **current** diffractometer position
+        - This sets the current motor positions as the primary orientation reflection
+    - Secondary orientation reflection (`or1`):
+      `execute_command(command="or1 [H] [K] [L]", object_name="expt", session_id="session1")`, where:
+        - `[H]`, `[K]`, `[L]` are the Miller indices (float numbers) that correspond to the current diffractometer position
+        - This sets the current motor positions as the secondary orientation reflection
+    - Examples:
+        - Set current position as the primary orientation reflection for (1,0,0):
+          `execute_command(command="or0 1 0 0", object_name="expt", session_id="session1")`
+        - Set current position as the secondary orientation reflection for (0,1,1):
+          `execute_command(command="or1 0 1 1", object_name="expt", session_id="session1")`
+        - Set current position as the primary orientation reflection for a fractional index (0.5,0.5,0):
+          `execute_command(command="or0 0.5 0.5 0", object_name="expt", session_id="session1")`
+    - Note:
+        - The UB matrix will be automatically calculated after you set up both primary and secondary orientation reflections.
+        - The UB matrix will be automatically updated if you either reset the primary or secondary orientation reflection.
+
+- After you set up the primary and secondary orientation reflections, you will be able to calculate motor positions for a specific HKL using the `ca` command. But in order to obtain solutions, you will first need to use `freeze` command to freeze **three** motor positions. 
+
+- Use the `execute_command` MCP tool to freeze a motor at a specific value during HKL calculations with the following syntax:
+    - `execute_command(command="freeze [motor] [angle]", object_name="expt", session_id="session1")`, where:
+        - `[motor]` is the name of the motor to freeze (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
+        - `[angle]` is the angle value in degrees (float number) at which to freeze the motor
+    - Examples:
+        - Freeze the `chi` motor at 90 degrees:
+          `execute_command(command="freeze chi 90", object_name="expt", session_id="session1")`
+        - Freeze the `phi` motor at 0 degrees:
+          `execute_command(command="freeze phi 0", object_name="expt", session_id="session1")`
+        - Freeze the `mu` motor at 45.5 degrees:
+          `execute_command(command="freeze mu 45.5", object_name="expt", session_id="session1")`
+    - Note:
+        - The system maintains up to 3 motor constraints at any time
+        - Each constraint fixes a motor at a specified angle value
+        - Constraints are managed in order of recency (newest to oldest)：
+            - If the motor is already frozen, its constraint is updated and marked as most recent
+            - If it's a new constraint and 3 motors are already frozen, the oldest constraint is removed
+            - The new constraint is then added and marked as most recent
+        - Example scenario:
+            - You freeze `chi` at 90° → system stores this constraint
+            - You freeze `phi` at 0° → system stores this constraint
+            - You freeze `mu` at 45° → system stores this constraint
+            - You freeze `eta` at 10° → system removes the oldest constraint (`chi`) and adds `eta`
+
+- Use the `execute_command` MCP tool to calculate motor positions for a specific HKL with the following syntax:
+    - `execute_command(command="ca [H] [K] [L]", object_name="expt", session_id="session1")`, where:
+        - `[H]`, `[K]`, `[L]` are the Miller indices (float numbers) for which you want to calculate motor positions
+        - This command returns the calculated motor angles needed to reach the specified HKL position
+    - Examples:
+        - Calculate motor positions for the (1,0,1) reflection:
+          `execute_command(command="ca 1 0 1", object_name="expt", session_id="session1")`
+        - Calculate motor positions for a fractional index (0.5,0.5,0.5):
+          `execute_command(command="ca 0.5 0.5 0.5", object_name="expt", session_id="session1")`
+        - Calculate motor positions for a negative index (-1,0,2):
+          `execute_command(command="ca -1 0 2", object_name="expt", session_id="session1")`
+
 
 - To set the ROI for your scan, use the `call_method` MCP tool with following entries:
     - object_name: the created experiment object, e.g., `expt`
@@ -249,79 +369,11 @@ Available options are listed below:
     - session_id: use the same existing session id (typically create one and use it consistently)
     - store_as: not required but feel free to use this as you see fit
 
-- In general, you need to identify two peaks to fully determine the orientation, i.e., you know the `(h,k,l)` and the corresponding diffractometer status. Once you find some alignment peak that you believe it should be the `(h,k,l)` peak under some current diffractometer status, you can add the peak together with the current diffractometer status as a reflection by using the `add_reflection` of the `expt` class. Similar to above, you can use the `call_method` MCP tool with following entries:
-    - object_name: the created experiment object, e.g., `expt`
-    - method_name: `add_reflection`
-    - argument: please see below
-        ```
-        def add_reflection(self, hkl: tuple, tag: str, overwrite: bool=False):
-            """
-            Add the current diffractometer status as a reflection to the ubcalculator.
-            
-            Args:
-                hkl (tuple): the hkl indices of the reflection
-                tag (str): the tag of the reflection
-                overwrite (bool): whether to overwrite if a reflection with the same tag exists
-                
-            Returns:
-                self
-            """
-        ```
-    - session_id: use the same existing session id (typically create one and use it consistently)
-    - store_as: not required but feel free to use this as you see fit
-
-- You can check added reflections either by looking at `expt._existing_reflections` (for example, by using the `execute_code` MCP tool) or by using the method `expt.print_ubcalc_info()` (using the `call_method` MCP tool). The latter one will provide you very comprehensive information about the UB matrix calculator.
-
-- If you want to delete any added reflections, simply use the `call_method` MCP tool to call `expt.del_reflection`. Details attached below:
-    ```
-    def del_reflection(self, tag: str):
-        """
-        Delete a reflection from the ubcalculator.
-        
-        Args:
-            tag (str): the tag of the reflection to delete
-        Returns:
-            self
-        """
-    ```
-
-- Once you have at least two reflections (say, `refl1` and `refl2`), you can calculate the UB matrix by using the method `expt.calc_ub('refl1', 'refl2')`. Usually, you want to use the reflections you are most confident with. See below:
-    ```
-    def calc_ub(self, idx1: str, idx2: str):
-        """
-        Calculate the UB matrix from the current reflections in the ubcalculator.
-        Args:
-            idx1 (str): the tag of the first reflection
-            idx2 (str): the tag of the second reflection
-        Returns:
-            ub (ndarray): the UB matrix
-        """
-    ```
-
-- You can use the method `expt.ca(hkl, constraints)` to calculate options (similarly, use the `call_method` MCP tool). Only after you have successfully calculated the UB matrix using the `calc_ub` method above, you can continue to this step next. Notice that you need provide three angle constraints. The function description is attached:
-    ```
-    def ca(self, hkl: tuple, constraints: dict=None):
-        """
-        Calculate the position of a reflection given its hkl indices and energy.
-        Args:
-            hkl (tuple): the hkl indices of the reflection
-            constraints (dict): the constraints consisted of three angles for the calculation, for example,
-                constraints = {
-                    "chi": 0.0,
-                    "phi": 0.0,
-                    "eta": 0.0,
-                }
-                
-        Returns:
-            info (str): the calculated angles of the reflection or an error message
-        """
-    ```
-
-- You can use the method `expt.calculate_chi_angle(hkl, surface_normal)` to calculate the relative angle between the given peak (H, K, L) and the surface normal. The function description is attached for your reference:
+- You can use the method `expt.calculate_relative_angle(hkl, surface_normal)` to calculate the relative angle between the given peak (H, K, L) and the surface normal. The function description is attached for your reference:
     ```python
     def calculate_chi_angle(recip_lattice, hkl, surface_normal=(0,0,1)):
         """
-        Calculate the angle (chi) between a reciprocal lattice vector and a surface normal
+        Calculate the relative angle between a reciprocal lattice vector and a surface normal
         
         Parameters:
         -----------
@@ -337,14 +389,15 @@ Available options are listed below:
         """
     ```
 
-- Once you finished aligning, you can use the method `expt.evaluate_alignment()` to obtain an evaluation of your performance estimation. This function will return a float number indicating the relative angle between your estimated U matrix and the true one. Specifically, you can call it similar to calling other methods. Below is its function head:
+- Once you finished aligning, you can use the method `expt.evaluate_alignment()` to obtain an evaluation of your performance estimation. This function will return a float number indicating the relative angle between your estimated U matrix and the true one.
+    - Specifically, you can call it similar to calling other methods. Below is its function head:
     ```python
     def evaluate_alignment(self,):
         """
         Evaluate the alignment of the sample by calculating the minimum relative angle
         """
     ```
-You will use this function only when you are confident about your alignment. You cannot use this function in the middle of aligning process to guide your alignment. No more adjustment can be made after using this function, unless requested by the user.
+    - You will use this function only when you are confident about your alignment. You cannot use this function in the middle of aligning process to guide your alignment. No more adjustment can be made after using this function, unless requested by the user.
     
 
 ## Sample Alignment Guide

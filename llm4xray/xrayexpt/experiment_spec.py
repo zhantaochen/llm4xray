@@ -151,7 +151,7 @@ class XrayExperimentSPEC:
     
     @property
     def constraints(self):
-        return self._constraints
+        return Constraints(self._constraints)
 
     def update_constraint(self, motor, value):
         """
@@ -171,7 +171,7 @@ class XrayExperimentSPEC:
             self._constraints_order.pop(0)
         
         # Add/update the constraint
-        self._constraints[motor] = value
+        self._constraints[motor] = float(value)
         # Add to end of list (most recent)
         self._constraints_order.append(motor)
         
@@ -328,12 +328,8 @@ class XrayExperimentSPEC:
             info = "UB matrix is not calculated yet. Please calculate it using the calc_ub method first."
         else:
             try:
-                hkl_calc = HklCalculation(
-                    self.ubcalc,
-                    constraints=constraints,
-                )
 
-                for i_pos, (pos, virtual_angles) in enumerate(hkl_calc.get_position(*hkl, self.beam.wavelength)):
+                for i_pos, (pos, virtual_angles) in enumerate(self.hklcalc.get_position(*hkl, self.beam.wavelength)):
                 
                     _key = f'option_{i_pos}'
                     _ang = [pos.delta, pos.nu, pos.mu, pos.eta, pos.chi, pos.phi, virtual_angles['betain']]
@@ -666,7 +662,7 @@ class XrayExperimentSPEC:
         )
 
     
-    def calculate_chi_angle(self, hkl, surface_normal=(0,0,1)):
+    def calculate_relative_angle(self, hkl, surface_normal=(0,0,1)):
         """
         Calculate the angle (chi) between a reciprocal lattice vector and a surface normal
         
@@ -1003,4 +999,94 @@ class XrayExperimentSPEC:
         output += lower_line
         
         return output
+    
+    def ubr(self, H, K, L):
+        """
+        Move motors to the calculated position of the reflection (H, K, L).
+
+        Args:
+            H (float): the H index of the reflection
+            K (float): the K index of the reflection
+            L (float): the L index of the reflection
+        Returns:
+            dict: A dictionary containing the updated object and message details
+        """
+        result = {
+            "object": self,
+            "success": False,
+            "message": "",
+            "details": {}
+        }
         
+        try:
+            # Get all possible solutions for the given HKL
+            solutions = self.hklcalc.get_position(H, K, L, self.beam.wavelength)
+            
+            if not solutions:
+                result["message"] = f"No solutions found for HKL({H}, {K}, {L})"
+                return result
+            
+            # Check if we have motor limits defined
+            has_limits = hasattr(self, 'motor_limits') and isinstance(self.motor_limits, dict)
+            
+            # Try each solution until we find one that works
+            for i, solution in enumerate(solutions):
+                positions, pseudo_angles = solution
+                
+                # Check if this solution fits within motor limits (if they exist)
+                valid_solution = True
+                limit_violations = []
+                
+                if has_limits:
+                    for motor_name, limit in self.motor_limits.items():
+                        if hasattr(positions, motor_name):
+                            motor_value = getattr(positions, motor_name)
+                            min_val, max_val = limit
+                            
+                            if motor_value < min_val or motor_value > max_val:
+                                valid_solution = False
+                                limit_violations.append(f"{motor_name} = {motor_value:.4f} is outside limits [{min_val}, {max_val}]")
+                
+                if valid_solution:
+                    # Found a valid solution, move motors to these positions
+                    # Get the motor names from the positions object
+                    motor_names = [attr for attr in dir(positions) 
+                                if not attr.startswith('_') and not callable(getattr(positions, attr))]
+                    
+                    result["message"] = f"Successfully moved to HKL({H}, {K}, {L}) using solution {i+1}"
+                    result["success"] = True
+                    result["details"]["solution_number"] = i+1
+                    result["details"]["motor_positions"] = {}
+                    
+                    # Update motor positions
+                    for motor in motor_names:
+                        value = getattr(positions, motor)
+                        # Only update meaningful motors (e.g., skip non-physical values)
+                        if isinstance(value, (int, float)) and not isinstance(value, bool):
+                            result["details"]["motor_positions"][motor] = value
+                            # Use existing mv method to actually move the motor
+                            self.mv(motor, value)
+                    
+                    # Include pseudo angles in the result
+                    if pseudo_angles:
+                        result["details"]["pseudo_angles"] = pseudo_angles
+                    
+                    return result
+                
+                # If this is the first solution and it's valid, don't try others
+                if i == 0 and valid_solution:
+                    break
+            
+            # If we get here, no solutions worked
+            result["message"] = f"None of the {len(solutions)} solutions for HKL({H}, {K}, {L}) fit within motor limits. Motor positions unchanged."
+            result["details"]["attempted_solutions"] = len(solutions)
+            
+            if limit_violations:
+                result["details"]["last_solution_violations"] = limit_violations
+            
+            return result
+        
+        except Exception as e:
+            result["message"] = f"Error moving to HKL({H}, {K}, {L}): {str(e)}"
+            result["details"]["error"] = str(e)
+            return result
