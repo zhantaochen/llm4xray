@@ -137,61 +137,73 @@ You may use the MCP tool `call_method` to make use of the `expt.get_sample_infor
         "env_file": "Path to the .env file to load"
       },
       "returns": "Dictionary of loaded environment variables"
-    },
-    "get_detector_image": {
-      "description": "Gets a detector image from an experiment object",
-      "parameters": {
-        "session_id": "Session ID to use",
-        "object_name": "Name of the experiment object",
-        "method_name": "Optional method to call to get the image",
-        "arguments": "Optional arguments for the method",
-        "colormap": "Matplotlib colormap to use for the image",
-        "store_as": "Optional name to store the image under",
-        "save_path": "Optional file path to save the image"
-      },
-      "returns": "Image object"
-    },
-    "get_scan_data_image": {
-      "description": "Gets scan data from an experiment object with optional curve fitting",
-      "parameters": {
-        "session_id": "Session ID to use",
-        "object_name": "Name of the experiment object containing scan data",
-        "fit_type": "Type of curve fitting to apply ('none', 'gaussian', or 'lorentzian')",
-        "store_as": "Optional name to store fitted parameters under",
-        "save_path": "Optional file path to save the image"
-      },
-      "returns": "Image object and fitting information"
     }
 }
 ```
 
-### More details about the tools
+## Available actions in experiments
 Available options are listed below:
 
-- You can use `create_session` to create a new session; the existing session ids can be queried by `list_sessions`.
+- You can use `create_session` to create a new session; the existing session IDs can be queried by `list_sessions`.
 
 - To start an experiment, use the `execute_function` with following entries:
     - function_name: `create_experiment`
-    - argument: leave it blank for now
+    - argument: leave it blank
     - session_id: use the existing session id (typically create one and use it consistently)
     - store_as: `expt`, i.e., save as `expt` so you can use visit it later
-    - For example, to execute a function, use:
 
-- As mentioned above, you can use `call_method` to obtain basic sample structure information for you to start the experiment via `expt.get_sample_information()`: namely, you will be using:
+- You can use `call_method` to obtain basic sample structure information for you to start the experiment via `expt.get_sample_information()`:
     - object_name: the created experiment object, e.g., `expt`
     - method_name: `get_sample_information`
-    - arguments: please see the function header provided above and use as you see fit
+    - arguments: please see the function header provided below and use as you see fit
     - session_id: use the same existing session id (typically create one and use it consistently)
     - store_as: not required but feel free to use this as you see fit
+    ```python
+    def get_sample_information(self, **kwargs):
+        """
+        Get basic sample structure and peak information.
+        
+        Parameters:
+        -----------
+        sort_by : str, default='none'
+            Column to sort by. Common options are 'intensity' or 'tth'.
+        ascending : bool, default=False
+            Sort in ascending order if True, descending if False.
+        max_rows : int, optional
+            Maximum number of rows to include in the markdown table.
+        precision : int, optional
+            Maximum precision for float values.
+            
+        Returns:
+        --------
+        str
+            Markdown formatted string with available structure and peak information.
+        """
+    ```
 
-- To set any of the angles (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`), you can use the the `call_method` with following entries:
+
+- To set any of the motor angles (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`), you can use the the `call_method` with following entries:
     - object_name: the created experiment object, e.g., `expt`
-    - method_name: `umv` ("Updated MoVe")
-    - arguments: please see examples below 
-        - set single angle: `mu=20.0` for setting `mu` to 20.0 degrees
-        - set multiple angles: `mu=20.0, nu=20.0` for setting `mu` to 20.0 degrees and `nu` to 20.0 degrees
+    - method_name: `mv`
+    - arguments: 
+        - `motor`: str, any motors you want to move
+        - `value`: float, the values you want 
     - session_id: use the same existing session id (typically create one and use it consistently)
     - store_as: not required but feel free to use this as you see fit
+    
+    ```python
+        def mv(self, motor, value):
+        """
+        Move the specified motor to the given value.
+        
+        Args:
+            motor (str): the name of the motor to move
+            value (float): the value to move the motor to
+            
+        Returns:
+            self
+        """
+    ```
 
 - To get a detector image, use the `get_detector_image` method with following entries:
     - session_id: use the same existing session id (typically create one and use it consistently)

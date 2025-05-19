@@ -405,31 +405,193 @@ class XrayExperimentSPEC:
     def _get_virtual_angles(self,):
         return self.hklcalc.get_virtual_angles(self.motor_pos)
     
-    def dscan(self, motor, start, finish, intervals=20, time=1.0):
+    def plot_last_scan(self, last_scan=None, save_path=None):
+        """
+        Plot scan data and return it as an image that can be understood by an LLM.
+        
+        Args:
+            last_scan (dict, optional): Scan data to plot. If None, uses self.last_scan
+            save_path (str, optional): Path to save the figure
+            
+        Returns:
+            dict: A dictionary containing success status, image data, and other relevant information
+        """
+        response = {"success": False}
+        
+        # Use provided scan data or fall back to the last scan
+        if last_scan is None:
+            if not hasattr(self, 'last_scan') or self.last_scan is None:
+                response["error"] = "No scan data available"
+                return response
+            last_scan = self.last_scan
+        
+        # Extract scan data
+        scan_params = last_scan.get('scan_params')
+        scan_results = last_scan.get('scan_results')
+        param_name = last_scan.get('param_name', 'Parameter')
+        
+        if not scan_params or not scan_results:
+            response["error"] = "Incomplete scan data"
+            return response
+        
+        try:
+            import numpy as np
+            import matplotlib.pyplot as plt
+            import io
+            from PIL import Image
+        except ImportError as e:
+            response["error"] = f"Required packages not available: {str(e)}"
+            return response
+        
+        # Check if fitting was performed
+        fit_type = last_scan.get('fit_type')
+        fit_params = last_scan.get('fit_params')
+        
+        # Create figure
+        plt.figure(figsize=(6.4, 4.8))
+        
+        # Plot data points
+        plt.scatter(scan_params, scan_results, color='blue', label='Data points')
+        
+        # Plot fit if available
+        if fit_params and fit_type:
+            try:
+                # Try to import fitting functions
+                try:
+                    from llm4xray.xrayexpt.experiment_spec_utils import gaussian, lorentzian
+                except ImportError:
+                    # Define locally if import fails
+                    def gaussian(x, a, x0, sigma, offset=0):
+                        return a * np.exp(-(x - x0)**2 / (2 * sigma**2)) + offset
+
+                    def lorentzian(x, a, x0, gamma, offset=0):
+                        return a * gamma**2 / ((x - x0)**2 + gamma**2) + offset
+                
+                # Create smooth curve for plotting
+                x_smooth = np.linspace(min(scan_params), max(scan_params), 500)
+                
+                # Plot appropriate curve based on fit type
+                if fit_type == 'gaussian':
+                    y_fit = gaussian(x_smooth, 
+                                    fit_params['a'], 
+                                    fit_params['x0'], 
+                                    fit_params['sigma'], 
+                                    fit_params['offset'])
+                    plt.plot(x_smooth, y_fit, 'r-', 
+                            label=f'Gaussian fit (center={fit_params["x0"]:.4f})')
+                elif fit_type == 'lorentzian':
+                    y_fit = lorentzian(x_smooth, 
+                                    fit_params['a'], 
+                                    fit_params['x0'], 
+                                    fit_params['gamma'], 
+                                    fit_params['offset'])
+                    plt.plot(x_smooth, y_fit, 'r-', 
+                            label=f'Lorentzian fit (center={fit_params["x0"]:.4f})')
+                
+                # Add peak position indicator
+                plt.axvline(x=fit_params['x0'], color='green', linestyle='--', alpha=0.7)
+                
+                # Add fit quality info if available
+                if 'snr' in fit_params and 'rel_errors' in fit_params and len(fit_params['rel_errors']) > 1:
+                    fit_quality_message = f"SNR: {fit_params['snr']:.2f}, Center error: {fit_params['rel_errors'][1]:.2%}"
+                    plt.text(0.02, 0.95, fit_quality_message, 
+                            horizontalalignment='left', transform=plt.gca().transAxes, 
+                            color='darkgreen', bbox=dict(facecolor='white', alpha=0.8))
+                
+                # Add fit parameters to response
+                response.update({
+                    "center": float(fit_params['x0']),
+                    "snr": float(fit_params.get('snr', 0)),
+                    "amplitude": float(fit_params['a']),
+                    "offset": float(fit_params['offset']),
+                    "width": float(fit_params.get('sigma', fit_params.get('gamma', 0))),
+                    "fit_performed": True
+                })
+            except Exception as e:
+                # Add a warning message to the plot
+                plt.text(0.5, 0.95, f"Fit error: {str(e)}", 
+                        horizontalalignment='center', transform=plt.gca().transAxes, 
+                        color='red', bbox=dict(facecolor='white', alpha=0.8))
+                response["fit_error"] = str(e)
+        
+        # Set plot labels and title
+        plt.xlabel(param_name)
+        plt.ylabel('Intensity')
+        plt.title(f'Scan Results: Intensity vs {param_name}')
+        plt.grid(True, alpha=0.3)
+        plt.legend()
+        
+        # Save to file if requested
+        if save_path:
+            try:
+                import os
+                # Ensure the directory exists
+                save_dir = os.path.dirname(save_path)
+                if save_dir and not os.path.exists(save_dir):
+                    os.makedirs(save_dir)
+                    
+                plt.savefig(save_path, bbox_inches='tight', dpi=150)
+                response["save_message"] = f"Image saved to: {save_path}"
+            except Exception as e:
+                response["save_error"] = f"Failed to save image: {str(e)}"
+        
+        # Convert plot to image format that LLM can understand
+        buf = io.BytesIO()
+        plt.savefig(buf, format='png', bbox_inches='tight', dpi=150)
+        plt.close()
+        buf.seek(0)
+        
+        # Get the PNG data
+        png_data = buf.getvalue()
+        
+        # Create an image object that can be understood by LLM
+        response["success"] = True
+        response["image"] = Image(data=png_data, format="png")
+        
+        return response
+    
+    def dscan(self, motor, start, finish, intervals=20, time=1.0, plot=True, save_path=None):
         """
         Perform a scan on the specified parameter.
+        
         Args:
             motor (str): the parameter to scan
-            scan_min (float): the minimum value of the parameter
-            scan_max (float): the maximum value of the parameter
+            start (float): the minimum value of the parameter
+            finish (float): the maximum value of the parameter
             intervals (int): the number of points to scan
+            time (float): exposure time for each point
+            plot (bool): Whether to generate and return a plot image (default: True)
+            save_path (str, optional): Path to save the figure
+            
         Returns:
-            scan_params (list): list of scan parameters
-            scan_results (list): list of scan results
+            dict: A dictionary containing scan results and optionally an image
         """
         scan_params = np.linspace(float(start), float(finish), int(intervals)).astype('float').tolist()
         scan_results = []
+        
         for param_value in scan_params:
-            self.umv(**{motor: param_value})
+            self._mv(**{motor: param_value})
             image = self.get_detector_image(exposure_time=time).get_image()
             intensity = float(image[self.roi.roi_x_min:self.roi.roi_x_max, self.roi.roi_z_min:self.roi.roi_z_max].sum())
             scan_results.append(intensity)
-        self.last_scan = {
+        
+        # Store scan results
+        last_scan = {
             'param_name': motor,
             'scan_params': scan_params,
             'scan_results': scan_results,
         }
-        return self
+        
+        # Store the scan results in the object for later use
+        self.last_scan = last_scan
+        
+        # Generate plot if requested
+        result = {"scan_data": last_scan}
+        if plot:
+            plot_result = self.plot_last_scan(last_scan=last_scan, save_path=save_path)
+            result.update(plot_result)
+        
+        return result
     
     def get_sample_information(self, **kwargs):
         """
@@ -676,18 +838,120 @@ class XrayExperimentSPEC:
         """
         return self._mv(**{motor: self.diffractometer.diff_status[motor] + value})
     
-    def pstart(self, time=1.0):
+    def pstart(self, time=1.0, save_path=None, colormap='viridis'):
         """
-        Collect detector image for an exposure time of [time] seconds.
+        Collect detector image for an exposure time of [time] seconds and return
+        an object that can be visualized by LLM.
 
         Args:
             time (float): the exposure time in seconds
+            save_path (str, optional): Path to save the image. If None, the image is not saved.
+            colormap (str): Matplotlib colormap to use for the image display
+        
         Returns:
-            image (ndarray): the collected image
-
+            dict: Dictionary containing the raw image data and a formatted image for LLM visualization
         """
-
-        return self._meas(exposure_time=time)
+        # Get the raw detector image
+        raw_image = self._meas(exposure_time=time)
+        
+        # Create a response dictionary
+        response = {
+            "success": True,
+            "raw_image": raw_image,
+        }
+        
+        try:
+            import numpy as np
+            import matplotlib.pyplot as plt
+            import io
+            from PIL import Image
+            from matplotlib import cm
+        except ImportError as e:
+            return {
+                "success": False,
+                "error": f"Required packages not available: {str(e)}"
+            }
+        
+        # Create figure for visualization
+        plt.figure(figsize=(8, 6))
+        
+        # Use imshow to display the image with the specified colormap
+        img_plot = plt.imshow(raw_image, cmap=colormap, interpolation='nearest')
+        
+        # Add colorbar
+        plt.colorbar(img_plot, label='Intensity')
+        
+        # Add ROI rectangle if the object has ROI attributes
+        if hasattr(self, 'roi') and all(hasattr(self.roi, attr) for attr in 
+                                    ['roi_x_min', 'roi_x_max', 'roi_z_min', 'roi_z_max']):
+            from matplotlib.patches import Rectangle
+            
+            # Extract ROI coordinates
+            x_min = self.roi.roi_x_min
+            x_max = self.roi.roi_x_max
+            z_min = self.roi.roi_z_min
+            z_max = self.roi.roi_z_max
+            
+            # Calculate width and height for Rectangle
+            width = x_max - x_min
+            height = z_max - z_min
+            
+            # Add rectangle patch
+            rect = Rectangle((x_min, z_min), width, height, 
+                            linewidth=1.5, edgecolor='red', facecolor='none')
+            plt.gca().add_patch(rect)
+            
+            # Add ROI info
+            roi_sum = float(raw_image[x_min:x_max, z_min:z_max].sum())
+            plt.text(0.02, 0.98, f"ROI sum: {roi_sum:.2f}", 
+                    transform=plt.gca().transAxes,
+                    color='white', fontsize=10,
+                    bbox=dict(facecolor='black', alpha=0.6))
+        
+        # Set title and labels
+        plt.title(f'Detector Image (Exposure: {time}s)')
+        plt.xlabel('X-axis (pixels)')
+        plt.ylabel('Z-axis (pixels)')
+        
+        # Add grid for better reference
+        plt.grid(False)
+        
+        # Save to file if requested
+        if save_path:
+            try:
+                import os
+                
+                # Ensure the directory exists
+                save_dir = os.path.dirname(save_path)
+                if save_dir and not os.path.exists(save_dir):
+                    os.makedirs(save_dir)
+                    
+                # Save the figure
+                plt.savefig(save_path, bbox_inches='tight', dpi=150)
+                response["save_message"] = f"Image saved to: {save_path}"
+            except Exception as e:
+                response["save_error"] = f"Failed to save image: {str(e)}"
+        
+        # Convert plot to image format that LLM can understand
+        buf = io.BytesIO()
+        plt.savefig(buf, format='png', bbox_inches='tight', dpi=150)
+        plt.close()
+        buf.seek(0)
+        
+        # Get the PNG data
+        png_data = buf.getvalue()
+        
+        # Create an image object that can be understood by LLM
+        try:
+            # This assumes the Image class is defined somewhere in your code
+            # If it's a different class, you'll need to adjust this accordingly
+            response["image"] = Image(data=png_data, format="png")
+        except NameError:
+            # Fallback if the Image class is not available
+            response["image_binary"] = png_data
+            response["image_format"] = "png"
+        
+        return response
     
     def wh(self):
         """ 
@@ -740,11 +1004,3 @@ class XrayExperimentSPEC:
         
         return output
         
-        
-
-    def pa(self):
-        """ Print All the parameters of the experiment 
-        
-        """
-        
-        pass
