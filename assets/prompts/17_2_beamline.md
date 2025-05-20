@@ -123,7 +123,7 @@ You may use the MCP tool `call_method` to make use of the `expt.get_sample_infor
         "supported_commands": [
             "mv [motor] [pos] - Move a motor to the specified position",
             "mvr [motor] [pos] - Move a motor by a relative amount",
-            "dscan [motor] [start] [finish] [intervals] [time] - Perform a detector scan",
+            "dscan [motor] [start] [finish] [intervals] [time=1.0] [fit=gaussian|lorentzian;optional] [save=path;optional] - Perform a detector scan",
             "pstart [time] [save; optional] [colormap; optional] - Collect detector image with specified exposure time",
             "ca [H] [K] [L] - Calculate motor positions for specified HKL",
             "freeze [motor] [angle] - Freeze a motor value for motor position calculation",
@@ -284,7 +284,7 @@ Available options are listed below:
         - Collect with 1.5-second exposure and save with a specific colormap: `execute_command(command="pstart 1.5 save=detector_image.png colormap=hot", object_name="expt", session_id="session1")`
 
 - Use the `execute_command` MCP tool to perform a linear scan of a motor with the following syntax:
-    - `execute_command(command="dscan [motor] [start] [finish] [intervals] [time]", object_name="expt", session_id="session1", store_as="expt")`, where:
+    - `execute_command(command="dscan [motor] [start] [finish] [intervals] [time=1.0] [fit=gaussian|lorentzian;optional] [save=path;optional]", object_name="expt", session_id="session1", store_as="expt")`, where:
         - `[motor]` is the name of the motor to scan (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
         - `[start]` is the starting position relative to the current position (float number in degrees)
         - `[finish]` is the ending position relative to the current position (float number in degrees)
@@ -295,8 +295,8 @@ Available options are listed below:
           `execute_command(command="dscan phi -1 1 20 0.5", object_name="expt", session_id="session1")`
         - Scan `eta` from -2° to 2° with 40 intervals and default exposure time:
           `execute_command(command="dscan eta -2 2 40", object_name="expt", session_id="session1")`
-        - Scan with Gaussian fitting enabled:
-          `execute_command(command="dscan phi -1 1 20 0.5 fit=gaussian", object_name="expt", session_id="session1")`
+        - Scan with Gaussian fitting and image saving enabled:
+          `execute_command(command="dscan phi -1 1 20 0.5 fit=gaussian save=path/to/png.png", object_name="expt", session_id="session1")`
 
 - Use the `execute_command` MCP tool to set orientation reflections for calculating the UB matrix with the following syntax:
     - Primary orientation reflection (`or0`):

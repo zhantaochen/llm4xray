@@ -12,6 +12,7 @@ from llm4xray.xrayexpt.roi import ROI
 from llm4xray.xrayexpt.helpers import df_to_llm_friendly_format
 from llm4xray.metric.symmetry import get_symmetry_operations
 from llm4xray.metric.relative_angle import get_min_relative_angle
+from llm4xray.xrayexpt.experiment_spec_utils import FitUtils
 
 from diffcalc.hkl.calc import HklCalculation
 from diffcalc.hkl.constraints import Constraints
@@ -440,8 +441,8 @@ class XrayExperimentSPEC:
             return response
         
         # Check if fitting was performed
-        fit_type = last_scan.get('fit_type')
-        fit_params = last_scan.get('fit_params')
+        fit_type = last_scan.get('fit_type', None)
+        fit_params = last_scan.get('fit_params', None)
         
         # Create figure
         plt.figure(figsize=(6.4, 4.8))
@@ -546,7 +547,7 @@ class XrayExperimentSPEC:
         
         return response
     
-    def dscan(self, motor, start, finish, intervals=20, time=1.0, plot=True, save_path=None):
+    def dscan(self, motor, start, finish, intervals=20, time=1.0, plot=True, save_path=None, fit=None):
         """
         Perform a scan on the specified parameter.
         
@@ -564,14 +565,16 @@ class XrayExperimentSPEC:
         """
         output = {
             "image": None,  # Placeholder for the image
-        }
+        }    
+        plot_result = None  # Initialize plot_result here
+        last_scan = None    # Also initialize last_scan to be safe
         try:
             scan_params = np.linspace(float(start), float(finish), int(intervals)).astype('float').tolist()
             scan_results = []
             
             for param_value in scan_params:
                 self._mv(**{motor: param_value})
-                image = self.get_detector_image(exposure_time=time).get_image()
+                image = self._get_detector_image(exposure_time=time).get_image()
                 intensity = float(image[self.roi.roi_x_min:self.roi.roi_x_max, self.roi.roi_z_min:self.roi.roi_z_max].sum())
                 scan_results.append(intensity)
             
@@ -581,6 +584,12 @@ class XrayExperimentSPEC:
                 'scan_params': scan_params,
                 'scan_results': scan_results,
             }
+
+            if fit is not None:
+                curve_fitter = FitUtils(min_snr=2.0)
+                fit_params = curve_fitter.fit_curve(x=scan_params, y=scan_results, curve_type=fit)
+                last_scan['fit_params'] = fit_params
+                last_scan['fit_type'] = fit
             
             # Store the scan results in the object for later use
             self.last_scan = last_scan
@@ -593,6 +602,10 @@ class XrayExperimentSPEC:
                     del plot_result["image"]
                 else:
                     message += f"Plotting error: {plot_result['error']}"
+            else:
+                message += "Plotting skipped."
+                plot_result = None
+
             success = True
         except Exception as e:
             message = f"Error during scan: {str(e)}"
@@ -601,7 +614,7 @@ class XrayExperimentSPEC:
         output["success"] = success
         output["message"] = message
         output["details"] = {
-            "scan_details": last_scan,
+            "scan_details": last_scan if success else None,
             "plot_details": plot_result if plot else None,
         }
         return output
@@ -859,7 +872,7 @@ class XrayExperimentSPEC:
             output = {
                 "message": ""
             }
-            info = self._ca(hkl=(H, K, L), constraints=self.constraints)
+            info = self._ca(hkl=(H, K, L), constraints=self._constraints)
             output["message"] += f"Calculated angles for reflection ({H}, {K}, {L}):\n{info}\n"
             output["success"] = True
         except Exception as e:

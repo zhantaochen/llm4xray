@@ -648,7 +648,7 @@ Example usage:
             
         elif cmd == "dscan":
             if len(args) < 4:
-                return f"Usage: dscan [motor] [start] [finish] [intervals] [time=1.0]"
+                return f"Usage: dscan [motor] [start] [finish] [intervals] [time=1.0] [fit=gaussian|lorentzian;optional] [save=path;optional]"
             
             motor = args[0]
             
@@ -672,11 +672,14 @@ Example usage:
                 except ValueError:
                     return f"Error: Exposure time must be a number, got '{args[4]}'"
             
-            # Optional fit_type parameter
+            # Process optional named parameters (fit and save)
             if len(args) >= 6:
                 for arg in args[5:]:
                     if arg.startswith("fit="):
-                        method_kwargs["fit_type"] = arg.split("=")[1]
+                        method_kwargs["fit"] = arg.split("=")[1]
+                    elif arg.startswith("save="):
+                        # Map save to save_path parameter
+                        method_kwargs["save_path"] = arg.split("=", 1)[1]  # Use maxsplit=1 to handle paths with = in them
             
             # Set positional arguments
             method_args = [motor, start, finish]
