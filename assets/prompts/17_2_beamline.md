@@ -124,7 +124,7 @@ You may use the MCP tool `call_method` to make use of the `expt.get_sample_infor
             "mv [motor] [pos] - Move a motor to the specified position",
             "mvr [motor] [pos] - Move a motor by a relative amount",
             "dscan [motor] [start] [finish] [intervals] [time] - Perform a detector scan",
-            "pstart [time] - Collect detector image with specified exposure time",
+            "pstart [time] [save; optional] [colormap; optional] - Collect detector image with specified exposure time",
             "ca [H] [K] [L] - Calculate motor positions for specified HKL",
             "freeze [motor] [angle] - Freeze a motor value for motor position calculation",
             "setlat [a] [b] [c] [alpha] [beta] [gamma] - Set lattice parameters",
@@ -212,7 +212,7 @@ Available options are listed below:
     ```
 
 - Use the `execute_command` MCP tool to set the crystal lattice parameters with the following syntax:
-    - `execute_command(command="setlat [a] [b] [c] [alpha] [beta] [gamma]", object_name="expt", session_id="session1")`, where:
+    - `execute_command(command="setlat [a] [b] [c] [alpha] [beta] [gamma]", object_name="expt", session_id="session1", store_as="expt")`, where:
         - `[a]`, `[b]`, `[c]` are the lattice constants in Ångströms (float numbers)
         - `[alpha]`, `[beta]`, `[gamma]` are the lattice angles in degrees (float numbers)
     - Examples:
@@ -229,7 +229,7 @@ Available options are listed below:
         - This command also does not directly affect the UB matrix calculation, but it can be used to refine the orientation matrix estimation.
 
 - Use the `execute_command` MCP tool to move a motor (`mu`, `phi`, `chi`, `eta`, `delta`, `nu`) to a specific position with the following syntax: 
-    - `execute_command(command="mv [motor] [value]", object_name="expt", session_id="session1")`, where:
+    - `execute_command(command="mv [motor] [value]", object_name="expt", session_id="session1", store_as="expt")`, where:
         - `[motor]` is the name of the motor to move (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
         - `[value]` is the desired position (float number in degrees)
     - Examples:
@@ -237,7 +237,7 @@ Available options are listed below:
         - Move `phi` to -45 degrees: `execute_command(command="mv phi -45.0", object_name="expt", session_id="session1")`
 
 - Use the `execute_command` MCP tool to move a motor (`mu`, `phi`, `chi`, `eta`, `delta`, `nu`) to a new position relatively from the current position with the following syntax: 
-    - `execute_command(command="mvr [motor] [value]", object_name="expt", session_id="session1")`, where:
+    - `execute_command(command="mvr [motor] [value]", object_name="expt", session_id="session1", store_as="expt")`, where:
         - `[motor]` is the name of the motor to move (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
         - `[value]` is the desired position (float number in degrees)
     - Examples:
@@ -245,7 +245,7 @@ Available options are listed below:
         - Move `phi` by -4.5 degrees: `execute_command(command="mvr phi -4.5", object_name="expt", session_id="session1")`
 
 - Use the `execute_command` MCP tool to display current motor positions and reciprocal space coordinates with the following syntax:
-    - `execute_command(command="wh", object_name="expt", session_id="session1")`
+    - `execute_command(command="wh", object_name="expt", session_id="session1", store_as="expt")`
     - This command takes no additional parameters
     - It shows the current motor angles (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`) and the corresponding position in reciprocal space (H, K, L)
     - Examples:
@@ -275,7 +275,7 @@ Available options are listed below:
             ```
 
 - Use the `execute_command` MCP tool to collect a detector image with a specified exposure time:
-    - `execute_command(command="pstart [time] [save] [colormap]", object_name="expt", session_id="session1")`, where:
+    - `execute_command(command="pstart [time] [save] [colormap]", object_name="expt", session_id="session1", store_as="expt")`, where:
         - `[time]`: the exposure time in seconds (optional, default is 1.0)
         - `[save]`: optional path to save the image file (e.g., "detector_image.png")
         - `[colormap]`: optional matplotlib colormap to use for visualization (default is 'viridis')
@@ -284,7 +284,7 @@ Available options are listed below:
         - Collect with 1.5-second exposure and save with a specific colormap: `execute_command(command="pstart 1.5 save=detector_image.png colormap=hot", object_name="expt", session_id="session1")`
 
 - Use the `execute_command` MCP tool to perform a linear scan of a motor with the following syntax:
-    - `execute_command(command="dscan [motor] [start] [finish] [intervals] [time]", object_name="expt", session_id="session1")`, where:
+    - `execute_command(command="dscan [motor] [start] [finish] [intervals] [time]", object_name="expt", session_id="session1", store_as="expt")`, where:
         - `[motor]` is the name of the motor to scan (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
         - `[start]` is the starting position relative to the current position (float number in degrees)
         - `[finish]` is the ending position relative to the current position (float number in degrees)
@@ -300,11 +300,11 @@ Available options are listed below:
 
 - Use the `execute_command` MCP tool to set orientation reflections for calculating the UB matrix with the following syntax:
     - Primary orientation reflection (`or0`):
-      `execute_command(command="or0 [H] [K] [L]", object_name="expt", session_id="session1")`, where:
+      `execute_command(command="or0 [H] [K] [L]", object_name="expt", session_id="session1", store_as="expt")`, where:
         - `[H]`, `[K]`, `[L]` are the Miller indices (float numbers) that correspond to the **current** diffractometer position
         - This sets the current motor positions as the primary orientation reflection
     - Secondary orientation reflection (`or1`):
-      `execute_command(command="or1 [H] [K] [L]", object_name="expt", session_id="session1")`, where:
+      `execute_command(command="or1 [H] [K] [L]", object_name="expt", session_id="session1", store_as="expt")`, where:
         - `[H]`, `[K]`, `[L]` are the Miller indices (float numbers) that correspond to the current diffractometer position
         - This sets the current motor positions as the secondary orientation reflection
     - Examples:
@@ -321,7 +321,7 @@ Available options are listed below:
 - After you set up the primary and secondary orientation reflections, you will be able to calculate motor positions for a specific HKL using the `ca` command. But in order to obtain solutions, you will first need to use `freeze` command to freeze **three** motor positions. 
 
 - Use the `execute_command` MCP tool to freeze a motor at a specific value during HKL calculations with the following syntax:
-    - `execute_command(command="freeze [motor] [angle]", object_name="expt", session_id="session1")`, where:
+    - `execute_command(command="freeze [motor] [angle]", object_name="expt", session_id="session1", store_as="expt")`, where:
         - `[motor]` is the name of the motor to freeze (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
         - `[angle]` is the angle value in degrees (float number) at which to freeze the motor
     - Examples:
@@ -345,7 +345,7 @@ Available options are listed below:
             - You freeze `eta` at 10° → system removes the oldest constraint (`chi`) and adds `eta`
 
 - Use the `execute_command` MCP tool to calculate motor positions for a specific HKL with the following syntax:
-    - `execute_command(command="ca [H] [K] [L]", object_name="expt", session_id="session1")`, where:
+    - `execute_command(command="ca [H] [K] [L]", object_name="expt", session_id="session1", store_as="expt")`, where:
         - `[H]`, `[K]`, `[L]` are the Miller indices (float numbers) for which you want to calculate motor positions
         - This command returns the calculated motor angles needed to reach the specified HKL position
     - Examples:

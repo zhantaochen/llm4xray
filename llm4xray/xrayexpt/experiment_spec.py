@@ -434,7 +434,7 @@ class XrayExperimentSPEC:
             import numpy as np
             import matplotlib.pyplot as plt
             import io
-            from PIL import Image
+            from mcp.server.fastmcp import Image  # Imports the Image class from the Image module
         except ImportError as e:
             response["error"] = f"Required packages not available: {str(e)}"
             return response
@@ -560,34 +560,51 @@ class XrayExperimentSPEC:
             save_path (str, optional): Path to save the figure
             
         Returns:
-            dict: A dictionary containing scan results and optionally an image
+            dict: A dictionary containing self, success status, message, and optional plot image
         """
-        scan_params = np.linspace(float(start), float(finish), int(intervals)).astype('float').tolist()
-        scan_results = []
-        
-        for param_value in scan_params:
-            self._mv(**{motor: param_value})
-            image = self.get_detector_image(exposure_time=time).get_image()
-            intensity = float(image[self.roi.roi_x_min:self.roi.roi_x_max, self.roi.roi_z_min:self.roi.roi_z_max].sum())
-            scan_results.append(intensity)
-        
-        # Store scan results
-        last_scan = {
-            'param_name': motor,
-            'scan_params': scan_params,
-            'scan_results': scan_results,
+        output = {
+            "image": None,  # Placeholder for the image
         }
-        
-        # Store the scan results in the object for later use
-        self.last_scan = last_scan
-        
-        # Generate plot if requested
-        result = {"scan_data": last_scan}
-        if plot:
-            plot_result = self.plot_last_scan(last_scan=last_scan, save_path=save_path)
-            result.update(plot_result)
-        
-        return result
+        try:
+            scan_params = np.linspace(float(start), float(finish), int(intervals)).astype('float').tolist()
+            scan_results = []
+            
+            for param_value in scan_params:
+                self._mv(**{motor: param_value})
+                image = self.get_detector_image(exposure_time=time).get_image()
+                intensity = float(image[self.roi.roi_x_min:self.roi.roi_x_max, self.roi.roi_z_min:self.roi.roi_z_max].sum())
+                scan_results.append(intensity)
+            
+            # Store scan results
+            last_scan = {
+                'param_name': motor,
+                'scan_params': scan_params,
+                'scan_results': scan_results,
+            }
+            
+            # Store the scan results in the object for later use
+            self.last_scan = last_scan
+            message = f"Scan completed successfully. {len(scan_results)} points scanned."
+            # Generate plot if requested
+            if plot:
+                plot_result = self.plot_last_scan(last_scan=last_scan, save_path=save_path)
+                if plot_result["success"]:
+                    output["image"] = plot_result["image"]
+                    del plot_result["image"]
+                else:
+                    message += f"Plotting error: {plot_result['error']}"
+            success = True
+        except Exception as e:
+            message = f"Error during scan: {str(e)}"
+            success = False
+        output["object"] = self
+        output["success"] = success
+        output["message"] = message
+        output["details"] = {
+            "scan_details": last_scan,
+            "plot_details": plot_result if plot else None,
+        }
+        return output
     
     def get_sample_information(self, **kwargs):
         """
@@ -721,25 +738,40 @@ class XrayExperimentSPEC:
         Args:
             a, b, c: Lattice lengths in Angstroms
             alpha, beta, gamma: Lattice angles in degrees
+
+        Returns:
+            dict: A dictionary containing self, success status, and message
         """
-        # Get current lattice parameters
-        current_abc = self.sample.structure.lattice.abc
-        current_angles = self.sample.structure.lattice.angles
-        
-        # Create new parameters list, using current values for any None inputs
-        new_params = [
-            a if a is not None else current_abc[0],
-            b if b is not None else current_abc[1],
-            c if c is not None else current_abc[2],
-            alpha if alpha is not None else current_angles[0],
-            beta if beta is not None else current_angles[1],
-            gamma if gamma is not None else current_angles[2]
-        ]
-        
-        # Create and apply new lattice
-        self.sample.structure.lattice = Lattice.from_parameters(*new_params)
-        
-        return self
+
+        try:
+            # Get current lattice parameters
+            current_abc = self.sample.structure.lattice.abc
+            current_angles = self.sample.structure.lattice.angles
+            
+            # Create new parameters list, using current values for any None inputs
+            new_params = [
+                a if a is not None else current_abc[0],
+                b if b is not None else current_abc[1],
+                c if c is not None else current_abc[2],
+                alpha if alpha is not None else current_angles[0],
+                beta if beta is not None else current_angles[1],
+                gamma if gamma is not None else current_angles[2]
+            ]
+            
+            # Create and apply new lattice
+            self.sample.structure.lattice = Lattice.from_parameters(*new_params)
+            output = {
+                "success": True,
+                "message": f"Lattice parameters updated to: {new_params}"
+            }
+        except Exception as e:
+            output = {
+                "success": False,
+                "message": f"Error updating lattice parameters: {str(e)}"
+            }
+        output["object"] = self
+
+        return output
 
 
     def or0(self, H, K, L):
@@ -752,12 +784,27 @@ class XrayExperimentSPEC:
             L (float): the L index of the reflection
             
         Returns:
-            self
+            dict: A dictionary containing self, success status, and message
         """
-        self.add_reflection((H, K, L), tag='reflection_0', overwrite=True)
-        if 'reflection_1' in self._existing_reflections:
-            self._calc_ub('reflection_0', 'reflection_1')
-        return self
+        try:
+            output = {
+                "message": ""
+            }
+            self.add_reflection((H, K, L), tag='reflection_0', overwrite=True)
+            output["message"] += f"Reflection 0 added with indices: {H}, {K}, {L}\n"
+            if 'reflection_1' in self._existing_reflections:
+                self._calc_ub('reflection_0', 'reflection_1')
+                output["message"] += "UB matrix calculated.\n"
+            else:
+                output["message"] += "Reflection 1 not found. UB matrix not calculated.\n"
+            output["success"] = True
+        except Exception as e:
+            output = {
+                "success": False,
+                "message": f"Error setting orientation: {str(e)}"
+            }
+        output["object"] = self
+        return output
     
     def or1(self, H, K, L):
         """
@@ -767,14 +814,29 @@ class XrayExperimentSPEC:
             H (float): the H index of the reflection
             K (float): the K index of the reflection
             L (float): the L index of the reflection
-            
+
         Returns:
-            self
+            dict: A dictionary containing self, success status, and message
         """
-        self.add_reflection((H, K, L), tag='reflection_1', overwrite=True)
-        if 'reflection_0' in self._existing_reflections:
-            self._calc_ub('reflection_0', 'reflection_1')
-        return self
+        try:
+            output = {
+                "message": ""
+            }
+            self.add_reflection((H, K, L), tag='reflection_1', overwrite=True)
+            output["message"] += f"Reflection 1 added with indices: {H}, {K}, {L}\n"
+            if 'reflection_0' in self._existing_reflections:
+                self._calc_ub('reflection_0', 'reflection_1')
+                output["message"] += "UB matrix calculated.\n"
+            else:
+                output["message"] += "Reflection 0 not found. UB matrix not calculated.\n"
+            output["success"] = True
+        except Exception as e:
+            output = {
+                "success": False,
+                "message": f"Error setting orientation: {str(e)}"
+            }
+        output["object"] = self
+        return output
 
     def ca(self, H, K, L):
         """
@@ -791,9 +853,22 @@ class XrayExperimentSPEC:
                 }
                 
         Returns:
-            info (str): the calculated angles of the reflection or an error message
+            dict: A dictionary containing self, success status, and message
         """
-        return self._ca(hkl=(H, K, L), constraints=self.constraints)
+        try:
+            output = {
+                "message": ""
+            }
+            info = self._ca(hkl=(H, K, L), constraints=self.constraints)
+            output["message"] += f"Calculated angles for reflection ({H}, {K}, {L}):\n{info}\n"
+            output["success"] = True
+        except Exception as e:
+            output = {
+                "success": False,
+                "message": f"Error in calculation: {str(e)}"
+            }
+        output["object"] = self
+        return output
 
     def freeze(self, motor, value):
         """
@@ -802,11 +877,23 @@ class XrayExperimentSPEC:
         Args:
             motor (str): the name of the motor to freeze
             value (float): the value to freeze the motor to
-            
+
         Returns:
-            self
+            dict: A dictionary containing self, success status, and message
         """
-        return self.update_constraint(motor, value)
+        try:
+            self.update_constraint(motor, value)
+            message = f"Motor {motor} frozen at {value}"
+            success = True
+        except Exception as e:
+            message = f"Error freezing motor {motor} at {value}: {str(e)}"
+            success = False
+        output = {
+            "object": self,            # The updated experiment object
+            "success": success,     # Whether the operation was successful 
+            "message": message,
+        }
+        return output
     
     def mv(self, motor, value):
         """
@@ -817,9 +904,21 @@ class XrayExperimentSPEC:
             value (float): the value to move the motor to
             
         Returns:
-            self
+            dict: A dictionary containing self, success status, and message
         """
-        return self._mv(**{motor: value})
+        try:
+            message = self._mv(**{motor: value})
+            success = True
+        except Exception as e:
+            message = f"Error moving motor {motor} to {value}: {str(e)}"
+            success = False
+        
+        output = {
+            "object": self,            # The updated experiment object
+            "success": success,     # Whether the operation was successful 
+            "message": message,
+        }
+        return output
     
     def mvr(self, motor, value):
         """
@@ -830,9 +929,20 @@ class XrayExperimentSPEC:
             value (float): the value to move the motor by
             
         Returns:
-            self
+            dict: A dictionary containing self, success status, and message
         """
-        return self._mv(**{motor: self.diffractometer.diff_status[motor] + value})
+        try:
+            message = self._mv(**{motor: self.diffractometer.diff_status[motor] + value})
+            success = True
+        except Exception as e:
+            message = f"Error moving motor {motor} by {value}: {str(e)}"
+            success = False
+        output = {
+            "object": self,            # The updated experiment object
+            "success": success,     # Whether the operation was successful 
+            "message": message,
+        }
+        return output
     
     def pstart(self, time=1.0, save_path=None, colormap='viridis'):
         """
@@ -845,7 +955,7 @@ class XrayExperimentSPEC:
             colormap (str): Matplotlib colormap to use for the image display
         
         Returns:
-            dict: Dictionary containing the raw image data and a formatted image for LLM visualization
+            dict: A dictionary containing self, success status, message, and image data
         """
         # Get the raw detector image
         raw_image = self._meas(exposure_time=time)
@@ -853,19 +963,21 @@ class XrayExperimentSPEC:
         # Create a response dictionary
         response = {
             "success": True,
-            "raw_image": raw_image,
+            "image": raw_image,
+            "message": f"Detector image collected with exposure time: {time}s.",
         }
         
         try:
             import numpy as np
             import matplotlib.pyplot as plt
             import io
-            from PIL import Image
+            from mcp.server.fastmcp import Image
             from matplotlib import cm
         except ImportError as e:
             return {
+                "object": self,
                 "success": False,
-                "error": f"Required packages not available: {str(e)}"
+                "message": f"Required packages not available: {str(e)}"
             }
         
         # Create figure for visualization
@@ -924,9 +1036,9 @@ class XrayExperimentSPEC:
                     
                 # Save the figure
                 plt.savefig(save_path, bbox_inches='tight', dpi=150)
-                response["save_message"] = f"Image saved to: {save_path}"
+                response["message"] += f" Image saved to: {save_path}"
             except Exception as e:
-                response["save_error"] = f"Failed to save image: {str(e)}"
+                response["message"] += f" Failed to save image: {str(e)}"
         
         # Convert plot to image format that LLM can understand
         buf = io.BytesIO()
@@ -944,14 +1056,16 @@ class XrayExperimentSPEC:
             response["image"] = Image(data=png_data, format="png")
         except NameError:
             # Fallback if the Image class is not available
-            response["image_binary"] = png_data
-            response["image_format"] = "png"
-        
+            response["image"] = png_data
+        response["object"] = self
         return response
     
     def wh(self):
         """ 
-        Print the current status of the diffractometer (where all)
+        Print the current status of the diffractometer
+
+        Returns:
+            dict: A dictionary containing self, success status, and message
         
         """    
         # Format output string
@@ -985,19 +1099,25 @@ class XrayExperimentSPEC:
         }
         lower_motors = ['delta', 'eta', 'chi', 'phi', 'nu', 'mu']
 
-        output = f"\nH K L = {H:.5f} {K:.5f} {L:.5f}"
-        output += f"    Lambda = {self.beam.wavelength:.5f} Two Theta = {two_theta:.5f}\n\n"
+        message = f"\nH K L = {H:.5f} {K:.5f} {L:.5f}"
+        message += f"    Lambda = {self.beam.wavelength:.5f} Two Theta = {two_theta:.5f}\n\n"
         
         # Add motor position headers and values
         motor_line = " ".join(f"{headers_dict[motor]:>9.5f}" for motor in headers_dict.keys())
-        output += f"{'Beta':>9} {'Psi':>9} {'Tau':>9} {'Qaz':>9} {'Naz':>9}\n"
-        output += motor_line + "\n\n"
+        message += f"{'Beta':>9} {'Psi':>9} {'Tau':>9} {'Qaz':>9} {'Naz':>9}\n"
+        message += motor_line + "\n\n"
         
         # Add lowercase motor headers and values
         lower_line = " ".join(f"{getattr(self.diffractometer.diff_status, motor):>9.5f}" for motor in lower_motors)
-        output += f"{'del':>9} {'eta':>9} {'chi':>9} {'phi':>9} {'nu':>9} {'mu':>9}\n"
-        output += lower_line
+        message += f"{'del':>9} {'eta':>9} {'chi':>9} {'phi':>9} {'nu':>9} {'mu':>9}\n"
+        message += lower_line
         
+        output = {
+            "object": self,            # The updated experiment object
+            "success": True,     # Whether the operation was successful 
+            "message": message,
+        }
+
         return output
     
     def ubr(self, H, K, L):
@@ -1008,8 +1128,9 @@ class XrayExperimentSPEC:
             H (float): the H index of the reflection
             K (float): the K index of the reflection
             L (float): the L index of the reflection
+            
         Returns:
-            dict: A dictionary containing the updated object and message details
+            dict: A dictionary containing self, success status, and message
         """
         result = {
             "object": self,

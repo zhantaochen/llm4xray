@@ -23,7 +23,7 @@ from starlette.routing import Route, Mount
 from mcp.server.sse import SseServerTransport
 import uvicorn
 
-# Add the directory containing xrayexpt.py to the Python path
+# Add the directory containing xrayexpt_spec.py to the Python path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # Create the MCP server
@@ -42,7 +42,7 @@ def import_module_from_path(module_name: str, module_path: str):
         # Handle the case where module_path might be a string from the previous implementation
         if isinstance(module_path, str) and not os.path.exists(module_path):
             # If the path doesn't exist, try constructing it from the current directory
-            module_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "xrayexpt.py")
+            module_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "xrayexpt_spec.py")
         
         # Now import the module from the file path
         spec = importlib.util.spec_from_file_location(module_name, module_path)
@@ -534,7 +534,7 @@ result = execute_with_args({arguments})
 
 # Tool to execute terminal-like commands on experiment objects
 @mcp.tool()
-def execute_command(command: str, object_name: str, session_id: str = None, ctx: Context = None):
+def execute_command(command: str, object_name: str, session_id: str = None, ctx: Context = None, store_as: str = None):
     """
     Execute a terminal-like command on an experiment object.
     
@@ -542,19 +542,19 @@ def execute_command(command: str, object_name: str, session_id: str = None, ctx:
         command: The command to execute (e.g., "mv mu 10.5", "dscan eta -1 1 20", "pstart 2.0")
         object_name: The name of the stored experiment object to operate on
         session_id: The session ID to use
+        store_as: If provided, the result will be stored with this name in the session for later use
     
     Supported Commands:
         - mv [motor] [pos]: Move a motor to the specified position
         - mvr [motor] [pos]: Move a motor by a relative amount
         - dscan [motor] [start] [finish] [intervals] [time]: Perform a scan
-        - pstart [time]: Collect detector image with specified exposure time
+        - pstart [time] [save;optional] [colormap;optional]: Collect detector image with specified exposure time
         - ca [H] [K] [L]: Calculate motor positions for specified HKL
         - freeze [motor] [angle]: Freeze a motor value for motor position calculation
         - setlat [a] [b] [c] [alpha] [beta] [gamma]: Set lattice parameters
         - or0 [H] [K] [L]: Set current position as primary orientation reflection
         - or1 [H] [K] [L]: Set current position as secondary orientation reflection
         - ubr [H] [K] [L]: Move to HKL while updating screen
-        - wa: Show positions of all motors
         - wh: Show motor angles and reciprocal space coordinates
         - help: List available commands
     """
@@ -582,15 +582,15 @@ def execute_command(command: str, object_name: str, session_id: str = None, ctx:
     args = parts[1:]
     
     try:
-        # Handle different command types
+        # Handle help command separately since it doesn't call any object method
         if cmd == "help":
             # List available commands
-            return """
+            help_text = """
 Available commands:
 - mv [motor] [pos]: Move a motor to the specified position
 - mvr [motor] [pos]: Move a motor by a relative amount
 - dscan [motor] [start] [finish] [intervals] [time]: Perform a scan
-- pstart [time]: Collect detector image with specified exposure time
+- pstart [time] [save;optional] [colormap;optional]: Collect detector image with specified exposure time
 - ca [H] [K] [L]: Calculate motor positions for specified HKL
 - freeze [motor] [angle]: Freeze a motor value for motor position calculation
 - setlat [a] [b] [c] [alpha] [beta] [gamma]: Set lattice parameters
@@ -607,11 +607,18 @@ Example usage:
 - ca 1 0 1
 - setlat 5.431 5.431 5.431 90 90 90
 """
+            return help_text
         
-        elif cmd == "mv":
-            # Move a motor: mv motor_name value
+        # For all other commands, validate arguments and call the corresponding method
+        
+        # Prepare arguments based on command type
+        method_args = []
+        method_kwargs = {}
+        
+        # Parse command-specific arguments
+        if cmd == "mv" or cmd == "mvr":
             if len(args) != 2:
-                return f"Usage: mv [motor] [pos]"
+                return f"Usage: {cmd} [motor] [pos]"
             
             motor = args[0]
             try:
@@ -619,57 +626,27 @@ Example usage:
             except ValueError:
                 return f"Error: Motor position must be a number, got '{args[1]}'"
             
-            if hasattr(obj, "mv"):
-                method = getattr(obj, "mv")
-                result = method(motor, pos)
-                return f"Moved {motor} to {pos}"
-            else:
-                return f"Error: Method 'mv' not found on object '{object_name}'"
-        
-        elif cmd == "mvr":
-            # Move a motor relatively: mvr motor_name value
-            if len(args) != 2:
-                return f"Usage: mvr [motor] [pos]"
+            method_args = [motor, pos]
             
-            motor = args[0]
-            try:
-                pos = float(args[1])
-            except ValueError:
-                return f"Error: Motor position must be a number, got '{args[1]}'"
-            
-            if hasattr(obj, "mvr"):
-                method = getattr(obj, "mvr")
-                result = method(motor, pos)
-                return f"Moved {motor} by {pos} (relative)"
-            else:
-                return f"Error: Method 'mvr' not found on object '{object_name}'"
-        
         elif cmd == "pstart":
-            # Collect detector image: pstart [time=1.0]
-            exposure_time = 1.0  # Default value
+            # Default parameters
+            method_kwargs = {"time": 1.0}
+            
+            # Parse time if provided
             if len(args) >= 1:
                 try:
-                    exposure_time = float(args[0])
+                    method_kwargs["time"] = float(args[0])
                 except ValueError:
                     return f"Error: Exposure time must be a number, got '{args[0]}'"
             
-            # Optional save path if provided
-            save_path = None
-            if len(args) >= 2 and args[1].startswith("save="):
-                save_path = args[1].split("=")[1]
+            # Parse additional parameters
+            for i in range(1, len(args)):
+                if args[i].startswith("save="):
+                    method_kwargs["save_path"] = args[i].split("=")[1]
+                elif args[i].startswith("colormap="):
+                    method_kwargs["colormap"] = args[i].split("=")[1]
             
-            if hasattr(obj, "pstart"):
-                result = obj.pstart(time=exposure_time, save_path=save_path)
-                
-                # If the result is a dictionary with an image
-                if isinstance(result, dict) and "image" in result:
-                    return result  # Return the entire result including the image
-                return f"Collected image with exposure time {exposure_time}s"
-            else:
-                return f"Error: Method 'pstart' not found on object '{object_name}'"
-        
         elif cmd == "dscan":
-            # Perform a scan: dscan motor start finish intervals time
             if len(args) < 4:
                 return f"Usage: dscan [motor] [start] [finish] [intervals] [time=1.0]"
             
@@ -682,34 +659,31 @@ Example usage:
             except ValueError:
                 return f"Error: Invalid parameters. Start and finish must be numbers, intervals must be an integer."
             
+            # Prepare kwargs with defaults
+            method_kwargs = {
+                "intervals": intervals,
+                "time": 1.0
+            }
+            
             # Optional time parameter
-            exposure_time = 1.0
             if len(args) >= 5:
                 try:
-                    exposure_time = float(args[4])
+                    method_kwargs["time"] = float(args[4])
                 except ValueError:
                     return f"Error: Exposure time must be a number, got '{args[4]}'"
             
             # Optional fit_type parameter
-            fit_type = None
-            if len(args) >= 6 and args[5].startswith("fit="):
-                fit_type = args[5].split("=")[1]
+            if len(args) >= 6:
+                for arg in args[5:]:
+                    if arg.startswith("fit="):
+                        method_kwargs["fit_type"] = arg.split("=")[1]
             
-            if hasattr(obj, "dscan"):
-                method = getattr(obj, "dscan")
-                result = method(motor, start, finish, intervals=intervals, time=exposure_time, fit_type=fit_type)
-                
-                # If the result is a dictionary with an image
-                if isinstance(result, dict) and "image" in result:
-                    return result  # Return the entire result including the image
-                return f"Completed scan of {motor} from {start} to {finish} with {intervals} intervals"
-            else:
-                return f"Error: Method 'dscan' not found on object '{object_name}'"
-        
-        elif cmd == "ca":
-            # Calculate motor positions: ca H K L
+            # Set positional arguments
+            method_args = [motor, start, finish]
+            
+        elif cmd == "ca" or cmd == "or0" or cmd == "or1" or cmd == "ubr":
             if len(args) != 3:
-                return f"Usage: ca [H] [K] [L]"
+                return f"Usage: {cmd} [H] [K] [L]"
             
             try:
                 h = float(args[0])
@@ -718,19 +692,9 @@ Example usage:
             except ValueError:
                 return f"Error: H, K, L must be numbers"
             
-            if hasattr(obj, "ca"):
-                method = getattr(obj, "ca")
-                result = method(h, k, l)
-                
-                # Format the result based on its type
-                if isinstance(result, dict):
-                    return "\n".join([f"{motor} = {value}" for motor, value in result.items()])
-                return f"Calculated motor positions for HKL({h}, {k}, {l}): {result}"
-            else:
-                return f"Error: Method 'ca' not found on object '{object_name}'"
-        
+            method_args = [h, k, l]
+            
         elif cmd == "freeze":
-            # Freeze a motor value: freeze motor angle
             if len(args) != 2:
                 return f"Usage: freeze [motor] [angle]"
             
@@ -740,15 +704,9 @@ Example usage:
             except ValueError:
                 return f"Error: Angle must be a number, got '{args[1]}'"
             
-            if hasattr(obj, "freeze"):
-                method = getattr(obj, "freeze")
-                result = method(motor, angle)
-                return f"Froze {motor} at {angle}"
-            else:
-                return f"Error: Method 'freeze' not found on object '{object_name}'"
-        
+            method_args = [motor, angle]
+            
         elif cmd == "setlat":
-            # Set lattice parameters: setlat a b c alpha beta gamma
             if len(args) != 6:
                 return f"Usage: setlat [a] [b] [c] [alpha] [beta] [gamma]"
             
@@ -762,106 +720,90 @@ Example usage:
             except ValueError:
                 return f"Error: Lattice parameters must be numbers"
             
-            if hasattr(obj, "setlat"):
-                method = getattr(obj, "setlat")
-                result = method(a, b, c, alpha, beta, gamma)
-                return f"Set lattice parameters: a={a}, b={b}, c={c}, α={alpha}°, β={beta}°, γ={gamma}°"
-            else:
-                return f"Error: Method 'setlat' not found on object '{object_name}'"
-        
-        elif cmd == "or0":
-            # Set primary orientation reflection: or0 H K L
-            if len(args) != 3:
-                return f"Usage: or0 [H] [K] [L]"
+            method_args = [a, b, c, alpha, beta, gamma]
             
-            try:
-                h = float(args[0])
-                k = float(args[1])
-                l = float(args[2])
-            except ValueError:
-                return f"Error: H, K, L must be numbers"
-            
-            if hasattr(obj, "or0"):
-                method = getattr(obj, "or0")
-                result = method(h, k, l)
-                return f"Set current position as primary orientation reflection for HKL({h}, {k}, {l})"
-            else:
-                return f"Error: Method 'or0' not found on object '{object_name}'"
-        
-        elif cmd == "or1":
-            # Set secondary orientation reflection: or1 H K L
-            if len(args) != 3:
-                return f"Usage: or1 [H] [K] [L]"
-            
-            try:
-                h = float(args[0])
-                k = float(args[1])
-                l = float(args[2])
-            except ValueError:
-                return f"Error: H, K, L must be numbers"
-            
-            if hasattr(obj, "or1"):
-                method = getattr(obj, "or1")
-                result = method(h, k, l)
-                return f"Set current position as secondary orientation reflection for HKL({h}, {k}, {l})"
-            else:
-                return f"Error: Method 'or1' not found on object '{object_name}'"
-        
-        elif cmd == "ubr":
-            # Move to HKL while updating screen: ubr H K L
-            if len(args) != 3:
-                return f"Usage: ubr [H] [K] [L]"
-            
-            try:
-                h = float(args[0])
-                k = float(args[1])
-                l = float(args[2])
-            except ValueError:
-                return f"Error: H, K, L must be numbers"
-            
-            if hasattr(obj, "ubr"):
-                method = getattr(obj, "ubr")
-                result = method(h, k, l)
-                return f"Moved to HKL({h}, {k}, {l})"
-            else:
-                return f"Error: Method 'ubr' not found on object '{object_name}'"
-        
         elif cmd == "wh":
-            # Show motor angles and reciprocal space coordinates
-            if hasattr(obj, "wh"):
-                method = getattr(obj, "wh")
-                result = method()
-                
-                # Format the result based on its type
-                if isinstance(result, dict):
-                    return "\n".join([f"{param} = {value}" for param, value in result.items()])
-                return str(result)
-            else:
-                return f"Error: Method 'wh' not found on object '{object_name}'"
-        
+            # These commands take no arguments
+            pass
+            
         else:
-            # Try to handle as a generic method call if it matches an existing method
-            if hasattr(obj, cmd):
-                method = getattr(obj, cmd)
+            # Generic method handling for unrecognized commands
+            # Convert all arguments to the appropriate type if possible
+            for arg in args:
+                try:
+                    # Try to convert to int or float if it looks like a number
+                    if arg.isdigit():
+                        method_args.append(int(arg))
+                    elif arg.replace('.', '', 1).isdigit() and arg.count('.') <= 1:
+                        method_args.append(float(arg))
+                    else:
+                        method_args.append(arg)
+                except:
+                    method_args.append(arg)
+        
+        # Check if the method exists on the object
+        if not hasattr(obj, cmd):
+            return f"Unknown command: {cmd}. Type 'help' to see available commands."
+        
+        # Get the method
+        method = getattr(obj, cmd)
+        
+        # Call the method with the appropriate arguments
+        result = method(*method_args, **method_kwargs)
+        
+        # Process the result based on its type
+        if isinstance(result, dict) and "object" in result:
+            # Handle standardized dictionary response format
+            success = result.get("success", True)
+            message = result.get("message", f"Executed {cmd} command")
+            updated_obj = result.get("object")
+            
+            # Store the updated object if requested or if the command always updates the object
+            if store_as:
+                session["objects"][store_as] = updated_obj
+                session["current_object"] = store_as
+                storage_msg = f"Stored result as '{store_as}' in session {session_id}."
                 
-                # Convert all arguments to the appropriate type if possible
-                converted_args = []
-                for arg in args:
-                    try:
-                        # Try to convert to int or float if it looks like a number
-                        if arg.isdigit():
-                            converted_args.append(int(arg))
-                        elif arg.replace('.', '', 1).isdigit() and arg.count('.') <= 1:
-                            converted_args.append(float(arg))
-                        else:
-                            converted_args.append(arg)
-                    except:
-                        converted_args.append(arg)
-                
-                result = method(*converted_args)
-                return f"Executed {cmd} with result: {result}"
+                # Add storage message to the result
+                if isinstance(result, dict):
+                    result["storage_message"] = storage_msg
+                else:
+                    message = f"{message}\n{storage_msg}"
+            
+            # Return the appropriate output format
+            if "image" in result:
+                # For commands that return images, preserve the full result dictionary
+                return result
+            elif "details" in result and result["details"]:
+                # If there are details, format them nicely in the message if they're not too complex
+                details = result["details"]
+                if isinstance(details, dict) and all(isinstance(v, (str, int, float, bool)) for v in details.values()):
+                    detail_str = "\n".join([f"{k}: {v}" for k, v in details.items()])
+                    return f"{message}\n\n{detail_str}"
+                else:
+                    return message
             else:
-                return f"Unknown command: {cmd}. Type 'help' to see available commands."
+                # For simple messages, just return the message string
+                return message
+            
+        else:
+            # Handle legacy return formats (for backward compatibility)
+            # Always store the result in the session if requested
+            if store_as:
+                session["objects"][store_as] = result
+                session["current_object"] = store_as
+                
+                if isinstance(result, dict) and "image" in result:
+                    # For image results, add storage message to the dict
+                    result_copy = result.copy()
+                    result_copy["storage_message"] = f"Stored result as '{store_as}' in session {session_id}"
+                    return result_copy
+                else:
+                    # For other results, add storage message to the string
+                    return f"Executed {cmd} command and stored result as '{store_as}' in session {session_id}.\nResult: {result}"
+            
+            # Simply return the result
+            return result
     
     except Exception as e:
         import traceback
@@ -998,7 +940,7 @@ def create_starlette_app(mcp_server, *, debug: bool = False) -> Starlette:
 
 def main():
     parser = argparse.ArgumentParser(description="Python Interpreter MCP Server")
-    parser.add_argument("--module-path", "-path", type=str, default="xrayexpt.py",
+    parser.add_argument("--module-path", "-path", type=str, default="xrayexpt_spec.py",
                       help="Path to the Python module to load")
     parser.add_argument("--module-name", "-name", type=str, default="custom_module", 
                       help="Name to assign to the loaded module (default: custom_module)")
