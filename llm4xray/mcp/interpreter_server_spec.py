@@ -755,58 +755,54 @@ Example usage:
         result = method(*method_args, **method_kwargs)
         
         # Process the result based on its type
-        if isinstance(result, dict) and "object" in result:
-            # Handle standardized dictionary response format
-            success = result.get("success", True)
-            message = result.get("message", f"Executed {cmd} command")
-            updated_obj = result.get("object")
-            
-            # Store the updated object if requested or if the command always updates the object
-            if store_as:
-                session["objects"][store_as] = updated_obj
-                session["current_object"] = store_as
-                storage_msg = f"Stored result as '{store_as}' in session {session_id}."
-                
-                # Add storage message to the result
-                if isinstance(result, dict):
-                    result["storage_message"] = storage_msg
-                else:
-                    message = f"{message}\n{storage_msg}"
-            
-            # Return the appropriate output format
+        if isinstance(result, dict):
+
             if "image" in result:
-                # For commands that return images, preserve the full result dictionary
-                return result
-            elif "details" in result and result["details"]:
-                # If there are details, format them nicely in the message if they're not too complex
-                details = result["details"]
-                if isinstance(details, dict) and all(isinstance(v, (str, int, float, bool)) for v in details.values()):
-                    detail_str = "\n".join([f"{k}: {v}" for k, v in details.items()])
-                    return f"{message}\n\n{detail_str}"
-                else:
-                    return message
-            else:
-                # For simple messages, just return the message string
-                return message
-            
-        else:
-            # Handle legacy return formats (for backward compatibility)
-            # Always store the result in the session if requested
-            if store_as:
-                session["objects"][store_as] = result
-                session["current_object"] = store_as
+                image_data = result["image"]
+                    
+                # Create a figure with the right size
+                height, width = image_data.shape
+                figsize = (8, 8)  # Standard size for better visibility
                 
-                if isinstance(result, dict) and "image" in result:
-                    # For image results, add storage message to the dict
-                    result_copy = result.copy()
-                    result_copy["storage_message"] = f"Stored result as '{store_as}' in session {session_id}"
-                    return result_copy
-                else:
-                    # For other results, add storage message to the string
-                    return f"Executed {cmd} command and stored result as '{store_as}' in session {session_id}.\nResult: {result}"
-            
-            # Simply return the result
-            return result
+                # Create the plot
+                fig, ax = plt.subplots(figsize=figsize)
+                im = ax.imshow(image_data, cmap=cm.get_cmap(method_kwargs['colormap']))
+                if hasattr(obj, 'roi'):
+                    ax.vlines([obj.roi.roi_z_min, obj.roi.roi_z_max], obj.roi.roi_x_min, obj.roi.roi_x_max, colors='r', linestyles='dashed')
+                    ax.hlines([obj.roi.roi_x_min, obj.roi.roi_x_max], obj.roi.roi_z_min, obj.roi.roi_z_max, colors='r', linestyles='dashed')
+                
+                # Remove axis labels and ticks for cleaner look
+                ax.set_xticks([])
+                ax.set_yticks([])
+                
+                # Save to file if requested
+                if 'save_path' in method_kwargs:
+                    save_path = method_kwargs['save_path']
+                    try:
+                        # Ensure the directory exists
+                        save_dir = os.path.dirname(save_path)
+                        if save_dir and not os.path.exists(save_dir):
+                            os.makedirs(save_dir)
+                            
+                        # Save the figure
+                        fig.savefig(save_path, bbox_inches='tight', dpi=150)
+                        save_message = f"Image saved to: {save_path}"
+                    except Exception as save_error:
+                        save_message = f"Failed to save image: {str(save_error)}"
+                
+                # Convert to PNG for returning
+                buf = io.BytesIO()
+                fig.savefig(buf, format='png', bbox_inches='tight')
+                plt.close(fig)
+                buf.seek(0)
+                
+                # Get the PNG data
+                png_data = buf.getvalue()
+                
+                result = Image(data=png_data, format="png")
+
+        return result
+        
     
     except Exception as e:
         import traceback

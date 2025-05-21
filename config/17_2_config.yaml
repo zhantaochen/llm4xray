@@ -37,9 +37,9 @@ diffractometer:
 
   # misalignment
   # direct beam nomalization is always the first step
-  delta_sigma: 0.15 # degrees, extreme case 0.16 due to lattice parameter changes, can even be smaller
-  nu_sigma:    0.15 # degrees
-  phi_sigma: 1.5 # degrees
-  eta_sigma: 1.5 # degrees
-  chi_sigma: 2.5 # degrees
-  mu_sigma:  2.5 # degrees
+  # delta_sigma: 0.15 # degrees, extreme case 0.16 due to lattice parameter changes, can even be smaller
+  # nu_sigma:    0.15 # degrees
+  # phi_sigma: 1.5 # degrees
+  # eta_sigma: 1.5 # degrees
+  # chi_sigma: 2.5 # degrees
+  # mu_sigma:  2.5 # degrees
