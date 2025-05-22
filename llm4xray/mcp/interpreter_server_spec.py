@@ -778,17 +778,13 @@ Example usage:
                 # Save to file if requested
                 if 'save_path' in method_kwargs:
                     save_path = method_kwargs['save_path']
-                    try:
-                        # Ensure the directory exists
-                        save_dir = os.path.dirname(save_path)
-                        if save_dir and not os.path.exists(save_dir):
-                            os.makedirs(save_dir)
-                            
-                        # Save the figure
-                        fig.savefig(save_path, bbox_inches='tight', dpi=150)
-                        save_message = f"Image saved to: {save_path}"
-                    except Exception as save_error:
-                        save_message = f"Failed to save image: {str(save_error)}"
+                    # Ensure the directory exists
+                    save_dir = os.path.dirname(save_path)
+                    if save_dir and not os.path.exists(save_dir):
+                        os.makedirs(save_dir)
+                        
+                    # Save the figure
+                    fig.savefig(save_path, bbox_inches='tight', dpi=150)
                 
                 # Convert to PNG for returning
                 buf = io.BytesIO()
@@ -799,6 +795,141 @@ Example usage:
                 # Get the PNG data
                 png_data = buf.getvalue()
                 
+                result = Image(data=png_data, format="png")
+
+            elif 'scan_details' in result and result['scan_details'] is not None:
+                
+                scan_details = result['scan_details']
+
+                # Extract scan data
+                scan_params = scan_details.get('scan_params')
+                scan_results = scan_details.get('scan_results')
+                param_name = scan_details.get('param_name', 'Parameter')
+                
+                # Check if fitting was performed
+                fit_type = scan_details.get('fit_type', None)
+                fit_params = scan_details.get('fit_params', None)
+                
+                # Create figure
+                plt.figure(figsize=(6.4, 4.8))
+                
+                # Plot data points
+                plt.scatter(scan_params, scan_results, color='blue', label='Data points')
+                
+                # Plot fit if available
+                if fit_params and fit_type:
+                    # Try to import fitting functions
+                    try:
+                        from llm4xray.xrayexpt.experiment_spec_utils import gaussian, lorentzian
+                    except ImportError:
+                        # Define locally if import fails
+                        def gaussian(x, a, x0, sigma, offset=0):
+                            return a * np.exp(-(x - x0)**2 / (2 * sigma**2)) + offset
+
+                        def lorentzian(x, a, x0, gamma, offset=0):
+                            return a * gamma**2 / ((x - x0)**2 + gamma**2) + offset
+                    
+                    # Create smooth curve for plotting
+                    x_smooth = np.linspace(min(scan_params), max(scan_params), 500)
+                    
+                    # Plot appropriate curve based on fit type
+                    if fit_type == 'gaussian':
+                        y_fit = gaussian(x_smooth, 
+                                        fit_params['a'], 
+                                        fit_params['x0'], 
+                                        fit_params['sigma'], 
+                                        fit_params['offset'])
+                        plt.plot(x_smooth, y_fit, 'r-', 
+                                label=f'Gaussian fit (center={fit_params["x0"]:.4f})')
+                    elif fit_type == 'lorentzian':
+                        y_fit = lorentzian(x_smooth, 
+                                        fit_params['a'], 
+                                        fit_params['x0'], 
+                                        fit_params['gamma'], 
+                                        fit_params['offset'])
+                        plt.plot(x_smooth, y_fit, 'r-', 
+                                label=f'Lorentzian fit (center={fit_params["x0"]:.4f})')
+                    
+                    # Add peak position indicator
+                    plt.axvline(x=fit_params['x0'], color='green', linestyle='--', alpha=0.7)
+                    
+                    # Add fit quality info if available
+                    # if 'snr' in fit_params and 'rel_errors' in fit_params and len(fit_params['rel_errors']) > 1:
+                    #     fit_quality_message = f"SNR: {fit_params['snr']:.2f}, Center error: {fit_params['rel_errors'][1]:.2%}"
+                    #     plt.text(0.02, 0.95, fit_quality_message, 
+                    #             horizontalalignment='left', transform=plt.gca().transAxes, 
+                    #             color='darkgreen', bbox=dict(facecolor='white', alpha=0.8))
+                        
+                    # Add fit quality info if available
+                    if 'snr' in fit_params and 'rel_errors' in fit_params and len(fit_params['rel_errors']) > 1:
+                        # Better text formatting and styling
+                        text_color = '#005500'  # Darker green for better contrast
+                        box_props = dict(
+                            boxstyle='round,pad=0.5',
+                            facecolor='#f8f8f8',  # Light gray background
+                            alpha=0.9,
+                            edgecolor='#cccccc',  # Light gray border
+                            linewidth=1
+                        )
+                        
+                        # Format the text in a more organized way
+                        fit_info = (
+                            f"Fit Quality Metrics:\n"
+                            f"SNR: {fit_params['snr']:.3E}\n"
+                            f"Center: {fit_params['x0']:.4f} ± {fit_params['x0']*fit_params['rel_errors'][1]:.4f}\n"
+                            f"Rel. Error: {fit_params['rel_errors'][1]:.2%}"
+                        )
+                        
+                        # Position in the upper right corner to avoid overlap with data points
+                        plt.text(0.98, 0.95, fit_info, 
+                                horizontalalignment='right',
+                                verticalalignment='top',
+                                transform=plt.gca().transAxes, 
+                                color=text_color,
+                                fontsize=9,
+                                family='monospace',
+                                bbox=box_props)
+
+                        # # Add fit parameters to response
+                        # response.update({
+                        #     "center": float(fit_params['x0']),
+                        #     "snr": float(fit_params.get('snr', 0)),
+                        #     "amplitude": float(fit_params['a']),
+                        #     "offset": float(fit_params['offset']),
+                        #     "width": float(fit_params.get('sigma', fit_params.get('gamma', 0))),
+                        #     "fit_performed": True
+                        # })
+                    # except Exception as e:
+                    #     # Add a warning message to the plot
+                    #     plt.text(0.5, 0.95, f"Fit error: {str(e)}", 
+                    #             horizontalalignment='center', transform=plt.gca().transAxes, 
+                    #             color='red', bbox=dict(facecolor='white', alpha=0.8))
+                    #     response["fit_error"] = str(e)
+                
+                # Set plot labels and title
+                plt.xlabel(param_name)
+                plt.ylabel('Intensity')
+                plt.title(f'Scan Results: Intensity vs {param_name}')
+                plt.grid(True, alpha=0.3)
+                plt.legend()
+                
+                # Save to file if requested
+                if 'save_path' in method_kwargs:
+                    save_path = method_kwargs['save_path']
+                    save_dir = os.path.dirname(save_path)
+                    if save_dir and not os.path.exists(save_dir):
+                        os.makedirs(save_dir)
+                        
+                    plt.savefig(save_path, bbox_inches='tight', dpi=150)
+                
+                # Convert plot to image format that LLM can understand
+                buf = io.BytesIO()
+                plt.savefig(buf, format='png', bbox_inches='tight', dpi=150)
+                plt.close()
+                buf.seek(0)
+                
+                # Get the PNG data
+                png_data = buf.getvalue()
                 result = Image(data=png_data, format="png")
 
         return result

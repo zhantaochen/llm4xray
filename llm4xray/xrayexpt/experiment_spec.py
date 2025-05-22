@@ -564,10 +564,7 @@ class XrayExperimentSPEC:
         Returns:
             dict: A dictionary containing self, success status, message, and optional plot image
         """
-        output = {
-            "image": None,  # Placeholder for the image
-        }    
-        plot_result = None  # Initialize plot_result here
+        output = {}    
         last_scan = None    # Also initialize last_scan to be safe
         try:
             scan_params = np.linspace(float(start), float(finish), int(intervals)).astype('float').tolist()
@@ -614,9 +611,7 @@ class XrayExperimentSPEC:
         # output["object"] = self
         output["success"] = success
         output["message"] = message
-        output["details"] = {
-            "scan_details": last_scan if success else None
-        }
+        output["scan_details"] = last_scan if success else None
         return output
     
     def get_sample_information(self, **kwargs):
