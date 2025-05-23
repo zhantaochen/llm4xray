@@ -420,19 +420,20 @@ Available options are listed below:
         - For purely specular peaks, `phi` orientation doesn't matter (no in-plane component)
 
     2. Second Reference Reflection (Non-Parallel to the previous one and either in the `(H,0,L)` plane or `(0,K,L)` plane)
-        - **⚠️ IMPORTANT: Avoid purely in-plane peaks (H,K,0) at this stage ⚠️**
-        - **Horizontal geometry**: Keep `chi=0`, set `mu` ≈ θ - `rel_angle` and `nu` ≈ 2θ, ONLY proceed when `mu > 2 degrees`
-        - **Vertical geometry**: Keep `chi=90`, set `eta` ≈ θ - `rel_angle` and `delta` ≈ 2θ, ONLY proceed when `eta > 2 degrees`
-        - The `rel_angle` is defined as the relative angle between target HKL and the surface normal
-        - **⚠️ IMPORTANT: You can find θ - `rel_angle` for most peaks through `get_sample_information` ⚠️**
-        - If you do not find the one you wanted, use the provided method `calculate_relative_angle` to get `rel_angle`
+            - **⚠️ IMPORTANT: Avoid purely in-plane peaks (H,K,0) at this stage ⚠️**
+            - **Horizontal geometry**: Keep `chi=0`, set `mu` = the value in the `theta_minus_rel_angle` column and `nu` ≈ 2θ, ONLY proceed when `theta_minus_rel_angle > 2 degrees` or equivalently `mu > 2 degrees`
+            - **Vertical geometry**: Keep `chi=90`, set `eta` = the value in the `theta_minus_rel_angle` column and `delta` ≈ 2θ, ONLY proceed when `theta_minus_rel_angle > 2 degrees` or equivalently `eta > 2 degrees`
+            - **⚠️ IMPORTANT: The `theta_minus_rel_angle` column in the sample information table gives you the exact value to use for `eta` (vertical geometry) or `mu` (horizontal geometry) ⚠️**
+            - **⚠️ IMPORTANT: Only consider peaks where `theta_minus_rel_angle` > 2 (not its absolute value) ⚠️**
 
-        - When keeping all above constraints satisfied, try to prioritize a peak that maximizes the ratio of `H` (or `K`) to `L`
-        - within allowable options, you also want to find a peak with intensity 
-            - However, this is not necessary; finding a weak yet usable peak is better than finding nothing
-            - Do NOT let this block you from peaks, even a peak with 1% intensity can be very obvious on detector
-            - You can also choose a larger exposure time if you are concerned with the peak intensity 
-        - **⚠️ IMPORTANT: Only add this as a reference reflection when you can clearly see a peak in the detector center ⚠️**
+            - If you need a peak not listed in the table, use the `calculate_relative_angle` method to compute θ - `rel_angle` (a.k.a. `theta_minus_rel_angle`)
+
+            - When keeping all above constraints satisfied, try to prioritize a peak that maximizes the ratio of `H` (or `K`) to `L`
+            - within allowable options, you also want to find a peak with intensity 
+                - However, this is not necessary; finding a weak yet usable peak is better than finding nothing
+                - Do NOT let this block you from peaks, even a peak with 1% intensity can be very obvious on detector
+                - You can also choose a larger exposure time if you are concerned with the peak intensity 
+            - **⚠️ IMPORTANT: Only add this as a reference reflection when you can clearly see a peak in the detector center ⚠️**
 
     3. Verification Step
         - After identifying two reliable reference reflections, use the calculated UB matrix to predict positions of additional peaks
