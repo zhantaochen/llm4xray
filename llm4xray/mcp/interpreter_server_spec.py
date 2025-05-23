@@ -766,7 +766,8 @@ Example usage:
                 
                 # Create the plot
                 fig, ax = plt.subplots(figsize=figsize)
-                im = ax.imshow(image_data, cmap=cm.get_cmap(method_kwargs['colormap']))
+                # im = ax.imshow(image_data, cmap=cm.get_cmap(method_kwargs['colormap']))
+                im = ax.imshow(image_data, cmap=cm.get_cmap(method_kwargs.get('colormap', 'viridis')))
                 if hasattr(obj, 'roi'):
                     ax.vlines([obj.roi.roi_z_min, obj.roi.roi_z_max], obj.roi.roi_x_min, obj.roi.roi_x_max, colors='r', linestyles='dashed')
                     ax.hlines([obj.roi.roi_x_min, obj.roi.roi_x_max], obj.roi.roi_z_min, obj.roi.roi_z_max, colors='r', linestyles='dashed')
@@ -852,13 +853,6 @@ Example usage:
                     
                     # Add peak position indicator
                     plt.axvline(x=fit_params['x0'], color='green', linestyle='--', alpha=0.7)
-                    
-                    # Add fit quality info if available
-                    # if 'snr' in fit_params and 'rel_errors' in fit_params and len(fit_params['rel_errors']) > 1:
-                    #     fit_quality_message = f"SNR: {fit_params['snr']:.2f}, Center error: {fit_params['rel_errors'][1]:.2%}"
-                    #     plt.text(0.02, 0.95, fit_quality_message, 
-                    #             horizontalalignment='left', transform=plt.gca().transAxes, 
-                    #             color='darkgreen', bbox=dict(facecolor='white', alpha=0.8))
                         
                     # Add fit quality info if available
                     if 'snr' in fit_params and 'rel_errors' in fit_params and len(fit_params['rel_errors']) > 1:
@@ -889,22 +883,6 @@ Example usage:
                                 fontsize=9,
                                 family='monospace',
                                 bbox=box_props)
-
-                        # # Add fit parameters to response
-                        # response.update({
-                        #     "center": float(fit_params['x0']),
-                        #     "snr": float(fit_params.get('snr', 0)),
-                        #     "amplitude": float(fit_params['a']),
-                        #     "offset": float(fit_params['offset']),
-                        #     "width": float(fit_params.get('sigma', fit_params.get('gamma', 0))),
-                        #     "fit_performed": True
-                        # })
-                    # except Exception as e:
-                    #     # Add a warning message to the plot
-                    #     plt.text(0.5, 0.95, f"Fit error: {str(e)}", 
-                    #             horizontalalignment='center', transform=plt.gca().transAxes, 
-                    #             color='red', bbox=dict(facecolor='white', alpha=0.8))
-                    #     response["fit_error"] = str(e)
                 
                 # Set plot labels and title
                 plt.xlabel(param_name)

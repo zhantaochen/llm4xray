@@ -222,7 +222,6 @@ Available options are listed below:
           `execute_command(command="setlat 3.25 3.25 5.21 90 90 120", object_name="expt", session_id="session1")`
         - Set parameters for a monoclinic crystal:
           `execute_command(command="setlat 5.145 5.207 5.329 90 99.23 90", object_name="expt", session_id="session1")`
-    - This function returns the updated class object `expt`.
     - Note:
         - Use this command if you want to refine the orientation matrix estimation, this can be useful when the provided lattice parameters are not accurate enough such as due to thermal expansion or other effects. 
         - This command will only affect the information provided through the `expt.get_sample_information()` method, and will not affect the actual diffractometer status.
@@ -286,8 +285,8 @@ Available options are listed below:
 - Use the `execute_command` MCP tool to perform a linear scan of a motor with the following syntax:
     - `execute_command(command="dscan [motor] [start] [finish] [intervals] [time=1.0] [fit=gaussian|lorentzian;optional] [save=path;optional]", object_name="expt", session_id="session1", store_as="expt")`, where:
         - `[motor]` is the name of the motor to scan (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
-        - `[start]` is the starting position relative to the current position (float number in degrees)
-        - `[finish]` is the ending position relative to the current position (float number in degrees)
+        - `[start]` is the starting position (float number in degrees)
+        - `[finish]` is the ending position (float number in degrees)
         - `[intervals]` is the number of points to scan (integer)
         - `[time]` is the exposure time in seconds for each point (float number, optional, default: 1.0)
     - Examples:
@@ -296,7 +295,7 @@ Available options are listed below:
         - Scan `eta` from -2° to 2° with 40 intervals and default exposure time:
           `execute_command(command="dscan eta -2 2 40", object_name="expt", session_id="session1")`
         - Scan with Gaussian fitting and image saving enabled:
-          `execute_command(command="dscan phi -1 1 20 0.5 fit=gaussian save=path/to/png.png", object_name="expt", session_id="session1")`
+          `execute_command(command="dscan phi 25 30 20 0.5 fit=gaussian save=path/to/png.png", object_name="expt", session_id="session1")`
 
 - Use the `execute_command` MCP tool to set orientation reflections for calculating the UB matrix with the following syntax:
     - Primary orientation reflection (`or0`):
@@ -420,11 +419,20 @@ Available options are listed below:
             - **Vertical geometry**: Set `eta` ≈ θ and `delta` ≈ 2θ
         - For purely specular peaks, `phi` orientation doesn't matter (no in-plane component)
 
-    2. Second Reference Reflection (Non-Parallel to the previous one and in the `(H,0,L)` plane)
-        - Assume that our scattering plane is `(H,0,L)`
-            - **Horizontal geometry**: Set `mu` ≈ θ - `angle_between_the_peak_and_the_surface_normal` and `nu` ≈ 2θ, with `mu > 2 degrees`
-            - **Vertical geometry**: Set `eta` ≈ θ - `angle_between_the_peak_and_the_surface_normal` and `delta` ≈ 2θ, with `eta > 2 degrees`
-        - Pick a peak that maximizes the ratio between `H` and `L`
+    2. Second Reference Reflection (Non-Parallel to the previous one and either in the `(H,0,L)` plane or `(0,K,L)` plane)
+        - **⚠️ IMPORTANT: Avoid purely in-plane peaks (H,K,0) at this stage ⚠️**
+        - **Horizontal geometry**: Keep `chi=0`, set `mu` ≈ θ - `rel_angle` and `nu` ≈ 2θ, ONLY proceed when `mu > 2 degrees`
+        - **Vertical geometry**: Keep `chi=90`, set `eta` ≈ θ - `rel_angle` and `delta` ≈ 2θ, ONLY proceed when `eta > 2 degrees`
+        - The `rel_angle` is defined as the relative angle between target HKL and the surface normal
+        - **⚠️ IMPORTANT: You can find θ - `rel_angle` for most peaks through `get_sample_information` ⚠️**
+        - If you do not find the one you wanted, use the provided method `calculate_relative_angle` to get `rel_angle`
+
+        - When keeping all above constraints satisfied, try to prioritize a peak that maximizes the ratio of `H` (or `K`) to `L`
+        - within allowable options, you also want to find a peak with intensity 
+            - However, this is not necessary; finding a weak yet usable peak is better than finding nothing
+            - Do NOT let this block you from peaks, even a peak with 1% intensity can be very obvious on detector
+            - You can also choose a larger exposure time if you are concerned with the peak intensity 
+        - **⚠️ IMPORTANT: Only add this as a reference reflection when you can clearly see a peak in the detector center ⚠️**
 
     3. Verification Step
         - After identifying two reliable reference reflections, use the calculated UB matrix to predict positions of additional peaks
@@ -460,27 +468,3 @@ Available options are listed below:
 - The diffractometer may have some misalignments, i.e., the actual angles are slightly different from the nominal angles.
 - **VERY IMPORTANT**: After obtaining detector images, always check if you can see peaks that you are expecting inside, be careful about hot pixels.
 - **VERY IMPORTANT**: Whenever adding diffractometer status as a reference reflection, always check whether the desired peak exists and if it is centered in the detector image.
-
-### Critical Guidelines for Phi Scanning (In-Plane Orientation Determination)
-
-- **Resolution Requirements**: When scanning phi over large ranges (0-360°), use at least 1 point per degree (360 points for a full rotation) to ensure adequate sampling.
-
-- **Multi-Resolution Strategy** (Highly Recommended):
-  1. **Initial Survey**: Perform a complete 360° scan with moderate resolution (360 points) and increased exposure time (3-5 seconds per point) to identify all potential peaks
-  2. **Medium Resolution**: For regions showing potential peaks, perform targeted scans (10-20° range) with higher resolution (20-30 points)
-  3. **Fine Resolution**: For the most promising peak(s), perform ultra-fine scanning (5-6° range) with 30+ points and extended exposure time (5-10 seconds)
-
-- **Exposure Time Considerations**:
-  - For initial survey scans: 2-5 seconds per point
-  - For fine scans: 5-10 seconds per point
-  - Adjust based on peak intensity - weaker peaks require longer exposures
-
-- **Data Analysis Caution**:
-  - Always confirm actual peaks in raw data before concluding a peak exists
-  - Look for clear, symmetrical intensity distributions with good SNR (>5)
-  - Don't mistake noise or artifacts for actual Bragg peaks
-  - Always verify promising peaks with a detector image after optimization
-
-- **Verification Step**:
-  - After identifying a potential peak position in phi, always optimize other angles (mu, nu) before adding as a reference reflection
-  - Take a final high-exposure detector image to confirm the peak quality and position

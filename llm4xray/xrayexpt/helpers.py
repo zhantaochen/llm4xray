@@ -1,7 +1,7 @@
 import torch
 import numpy as np
 
-def df_to_llm_friendly_format(df, sort_by='intensity', ascending=False, max_rows=15, precision=4):
+def df_to_llm_friendly_format(df, sort_by='intensity', ascending=False, max_rows=100, precision=4):
     """
     Convert a diffraction data DataFrame to an LLM-friendly format,
     properly handling the complex hkl values.
@@ -14,7 +14,7 @@ def df_to_llm_friendly_format(df, sort_by='intensity', ascending=False, max_rows
         Column to sort by
     ascending : bool, default=False
         Sort in ascending order if True, descending if False
-    max_rows : int, default=15
+    max_rows : int, default=100
         Maximum number of rows to include
     precision : int, default=4
         Number of decimal places for float values
@@ -53,7 +53,7 @@ def df_to_llm_friendly_format(df, sort_by='intensity', ascending=False, max_rows
     output.append("")  # Empty line
     
     # Define which columns to display in the main table
-    main_columns = ['tth', 'intensity', 'd_hkl']
+    main_columns = ['tth', 'intensity', 'd_hkl', 'theta_minus_rel_angle']
     if set(main_columns).issubset(df_display.columns):
         # Generate markdown table header for main data
         output.append("| # | " + " | ".join(main_columns) + " | hkl indices |")

@@ -8,8 +8,8 @@ beam:
 sample:
   structure: ${oc.env:PROJECT_ROOT}/mp-19807.cif
   orientation: 
-    angles: ['random', 0.0, 0.0]
-    # angles: [23.0, 0.0, 0.0]
+    # angles: ['random', 0.0, 0.0]
+    angles: [0.0, 0.0, 0.0]
     convention: 'ZYX'
   size: [1.5, 1.5, 0.05] # mm of FWHM
 
@@ -23,7 +23,7 @@ diffractometer:
 
   # initial orientation of the sample
   phi: 0.0
-  chi: 0.0
+  chi: 90.0
   eta: 0.0
   mu: 0.0
   # initial orientation of the detector

@@ -403,151 +403,6 @@ class XrayExperimentSPEC:
     def _get_virtual_angles(self,):
         return self.hklcalc.get_virtual_angles(self.motor_pos)
     
-    # def plot_last_scan(self, last_scan=None, save_path=None):
-    #     """
-    #     Plot scan data and return it as an image that can be understood by an LLM.
-        
-    #     Args:
-    #         last_scan (dict, optional): Scan data to plot. If None, uses self.last_scan
-    #         save_path (str, optional): Path to save the figure
-            
-    #     Returns:
-    #         dict: A dictionary containing success status, image data, and other relevant information
-    #     """
-    #     response = {"success": False}
-        
-    #     # Use provided scan data or fall back to the last scan
-    #     if last_scan is None:
-    #         if not hasattr(self, 'last_scan') or self.last_scan is None:
-    #             response["error"] = "No scan data available"
-    #             return response
-    #         last_scan = self.last_scan
-        
-    #     # Extract scan data
-    #     scan_params = last_scan.get('scan_params')
-    #     scan_results = last_scan.get('scan_results')
-    #     param_name = last_scan.get('param_name', 'Parameter')
-        
-    #     if not scan_params or not scan_results:
-    #         response["error"] = "Incomplete scan data"
-    #         return response
-        
-    #     try:
-    #         import numpy as np
-    #         import matplotlib.pyplot as plt
-    #         import io
-    #         from mcp.server.fastmcp import Image  # Imports the Image class from the Image module
-    #     except ImportError as e:
-    #         response["error"] = f"Required packages not available: {str(e)}"
-    #         return response
-        
-    #     # Check if fitting was performed
-    #     fit_type = last_scan.get('fit_type', None)
-    #     fit_params = last_scan.get('fit_params', None)
-        
-    #     # Create figure
-    #     plt.figure(figsize=(6.4, 4.8))
-        
-    #     # Plot data points
-    #     plt.scatter(scan_params, scan_results, color='blue', label='Data points')
-        
-    #     # Plot fit if available
-    #     if fit_params and fit_type:
-    #         try:
-    #             # Try to import fitting functions
-    #             try:
-    #                 from llm4xray.xrayexpt.experiment_spec_utils import gaussian, lorentzian
-    #             except ImportError:
-    #                 # Define locally if import fails
-    #                 def gaussian(x, a, x0, sigma, offset=0):
-    #                     return a * np.exp(-(x - x0)**2 / (2 * sigma**2)) + offset
-
-    #                 def lorentzian(x, a, x0, gamma, offset=0):
-    #                     return a * gamma**2 / ((x - x0)**2 + gamma**2) + offset
-                
-    #             # Create smooth curve for plotting
-    #             x_smooth = np.linspace(min(scan_params), max(scan_params), 500)
-                
-    #             # Plot appropriate curve based on fit type
-    #             if fit_type == 'gaussian':
-    #                 y_fit = gaussian(x_smooth, 
-    #                                 fit_params['a'], 
-    #                                 fit_params['x0'], 
-    #                                 fit_params['sigma'], 
-    #                                 fit_params['offset'])
-    #                 plt.plot(x_smooth, y_fit, 'r-', 
-    #                         label=f'Gaussian fit (center={fit_params["x0"]:.4f})')
-    #             elif fit_type == 'lorentzian':
-    #                 y_fit = lorentzian(x_smooth, 
-    #                                 fit_params['a'], 
-    #                                 fit_params['x0'], 
-    #                                 fit_params['gamma'], 
-    #                                 fit_params['offset'])
-    #                 plt.plot(x_smooth, y_fit, 'r-', 
-    #                         label=f'Lorentzian fit (center={fit_params["x0"]:.4f})')
-                
-    #             # Add peak position indicator
-    #             plt.axvline(x=fit_params['x0'], color='green', linestyle='--', alpha=0.7)
-                
-    #             # Add fit quality info if available
-    #             if 'snr' in fit_params and 'rel_errors' in fit_params and len(fit_params['rel_errors']) > 1:
-    #                 fit_quality_message = f"SNR: {fit_params['snr']:.2f}, Center error: {fit_params['rel_errors'][1]:.2%}"
-    #                 plt.text(0.02, 0.95, fit_quality_message, 
-    #                         horizontalalignment='left', transform=plt.gca().transAxes, 
-    #                         color='darkgreen', bbox=dict(facecolor='white', alpha=0.8))
-                
-    #             # Add fit parameters to response
-    #             response.update({
-    #                 "center": float(fit_params['x0']),
-    #                 "snr": float(fit_params.get('snr', 0)),
-    #                 "amplitude": float(fit_params['a']),
-    #                 "offset": float(fit_params['offset']),
-    #                 "width": float(fit_params.get('sigma', fit_params.get('gamma', 0))),
-    #                 "fit_performed": True
-    #             })
-    #         except Exception as e:
-    #             # Add a warning message to the plot
-    #             plt.text(0.5, 0.95, f"Fit error: {str(e)}", 
-    #                     horizontalalignment='center', transform=plt.gca().transAxes, 
-    #                     color='red', bbox=dict(facecolor='white', alpha=0.8))
-    #             response["fit_error"] = str(e)
-        
-    #     # Set plot labels and title
-    #     plt.xlabel(param_name)
-    #     plt.ylabel('Intensity')
-    #     plt.title(f'Scan Results: Intensity vs {param_name}')
-    #     plt.grid(True, alpha=0.3)
-    #     plt.legend()
-        
-    #     # Save to file if requested
-    #     if save_path:
-    #         try:
-    #             import os
-    #             # Ensure the directory exists
-    #             save_dir = os.path.dirname(save_path)
-    #             if save_dir and not os.path.exists(save_dir):
-    #                 os.makedirs(save_dir)
-                    
-    #             plt.savefig(save_path, bbox_inches='tight', dpi=150)
-    #             response["save_message"] = f"Image saved to: {save_path}"
-    #         except Exception as e:
-    #             response["save_error"] = f"Failed to save image: {str(e)}"
-        
-    #     # Convert plot to image format that LLM can understand
-    #     buf = io.BytesIO()
-    #     plt.savefig(buf, format='png', bbox_inches='tight', dpi=150)
-    #     plt.close()
-    #     buf.seek(0)
-        
-    #     # Get the PNG data
-    #     png_data = buf.getvalue()
-        
-    #     # Create an image object that can be understood by LLM
-    #     response["success"] = True
-    #     response["image"] = Image(data=png_data, format="png")
-        
-    #     return response
-    
     def dscan(self, motor, start, finish, intervals=20, time=1.0, plot=True, save_path=None, fit=None):
         """
         Perform a scan on the specified parameter.
@@ -658,7 +513,7 @@ class XrayExperimentSPEC:
         
         return combined_info
     
-    def list_peaks(self, sort_by='intensity', ascending=False, max_rows=15, precision=4):
+    def list_peaks(self, sort_by='intensity', ascending=False, max_rows=100, precision=4, include_rel_angle=True):
         """
         Convert a pandas DataFrame of available peaks to a markdown table string, with sorting options.
         
@@ -678,13 +533,27 @@ class XrayExperimentSPEC:
         str
             Markdown formatted table string with available structural peak information.
         """
-        return df_to_llm_friendly_format(
-            self.xrd_calc_torch.xrd_peaks,
+        
+        if not include_rel_angle:
+            df = self.xrd_calc_torch.xrd_peaks.copy()
+        else:
+            def calculate_theta_rel_angle(row):
+                hkl = row.hkl[0]
+                rel_angle = self.calculate_relative_angle(hkl, self.diffractometer_params['n_phi'])
+                theta = row.tth/2
+                return theta - rel_angle
+            df = self.xrd_calc_torch.xrd_peaks.copy()
+            df['theta_minus_rel_angle'] = df.apply(calculate_theta_rel_angle, axis=1)
+
+        peak_info = df_to_llm_friendly_format(
+            df,
             sort_by=sort_by,
             ascending=ascending,
             max_rows=max_rows,
             precision=precision,
         )
+
+        return peak_info
 
     
     def calculate_relative_angle(self, hkl, surface_normal=(0,0,1)):
@@ -709,7 +578,7 @@ class XrayExperimentSPEC:
         recip_lattice = self.sample.structure.lattice.reciprocal_lattice
         hkl_cart = recip_lattice.get_cartesian_coords(hkl)
         surface_cart = recip_lattice.get_cartesian_coords(surface_normal)
-        
+        # print(hkl_cart, surface_cart)
         # Calculate the angle between the vectors
         dot_product = np.dot(hkl_cart, surface_cart)
         hkl_magnitude = np.linalg.norm(hkl_cart)
