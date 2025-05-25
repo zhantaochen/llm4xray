@@ -9,7 +9,7 @@ sample:
   structure: ${oc.env:PROJECT_ROOT}/mp-19807.cif
   true_structure: ${oc.env:PROJECT_ROOT}/_mp-19807.cif
   orientation: 
-    angles: [-81.46236045, 1.73207819, -0.89355865]
+    angles: [-111., 0., 0.]
     convention: 'ZYX'
   size: [1.5, 1.5, 0.05] # mm of FWHM
 

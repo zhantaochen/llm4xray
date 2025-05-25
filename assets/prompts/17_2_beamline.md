@@ -398,19 +398,6 @@ Available options are listed below:
         - Calculate motor positions for a negative index (-1,0,2):
           `execute_command(command="ca -1 0 2", object_name="expt", session_id="session1")`
 
-
-- To set the ROI for your scan, use the `call_method` MCP tool with following entries:
-    - object_name: the created experiment object, e.g., `expt`
-    - method_name: `set_roi`
-    - arguments: 
-        - `roi_x_min: int`
-        - `roi_x_max: int`
-        - `roi_z_min: int`
-        - `roi_z_max: int`
-        - note: you can find the detector image size by querying the diffractometer status
-    - session_id: use the same existing session id (typically create one and use it consistently)
-    - store_as: not required but feel free to use this as you see fit
-
 - You can use the method `expt.calculate_relative_angle(hkl, surface_normal)` to calculate the relative angle between the given peak (H, K, L) and the surface normal. The function description is attached for your reference:
     ```python
     def calculate_chi_angle(recip_lattice, hkl, surface_normal=(0,0,1)):
@@ -449,6 +436,21 @@ Available options are listed below:
 - **Vertical Geometry**: When the X-ray is reflected in the vertical plane (achieved by rotating `chi`)
 
 ### General Alignment Procedure
+
+0. **General Peak Centering Guide**: The ROI is set to cover from 25% to 75% at both detector axes; if you see the peak sits at the detector edge, always try to bring the peak into the detector center before scanning.
+    - For peak centering, follow these steps:
+        1. First locate the peak at nominal calculated angles (even if it appears at detector edges)
+        2. If peak is off-center vertically:
+            - Systematically adjust `nu` in steps (try 0° → +2° → +4° → ... or 0° → -2° → -4° → ...), or even in ±3° steps
+            - Take detector images at each step until peak approaches center
+            - Fine tune with smaller steps once peak is near center
+        3. If peak is off-center horizontally:
+            - Systematically adjust `delta` in steps (try nominal ±2°)
+            - Take detector images at each step until peak approaches center
+            - Fine tune with smaller steps once peak is near center
+        4. Iterate between `nu` and `delta` adjustments if needed
+    - Only proceed with scans after peak is well-centered in the ROI
+    - Save detector images at each major adjustment for documentation
 
 1. **Initial Alignment**: Finding Reference Reflections for UB Matrix Determination
 
@@ -518,11 +520,19 @@ Available options are listed below:
 
 ## Special Notes:
 
-- When scanning angles, do not forget to set an appropriate ROI. The ROI needs to be adjusted based on the angle you are adjusting:
-    - `mu` and `eta`: ROI can be very broad
-    - For horizontal geometry, `nu` will require a vertical narrow band as ROI, `chi` will require a horizontal narrow band as ROI.
-    - For vertical geometry, `delta` will require a horizontal narrow band as ROI, `chi` will require a vertical narrow band as ROI.
-- Try to obtain a full peak profile including the peak maximum and most of the tails on both sides before proceeding with scan fitting.
-- The diffractometer may have some misalignments, i.e., the actual angles are slightly different from the nominal angles.
-- **VERY IMPORTANT**: After obtaining detector images, always check if you can see peaks that you are expecting inside, be careful about hot pixels.
-- **VERY IMPORTANT**: Whenever adding diffractometer status as a reference reflection, always check whether the desired peak exists and if it is centered in the detector image.
+- When performing scans:
+    - Always do wide scans first (e.g., ±4° or more) to ensure capturing full peak profile
+    - Peak profile should include both tails and maximum
+    - Only proceed with finer scans after confirming peak location in wide scan
+
+- Important Checks:
+    - The diffractometer may have significant misalignments
+    - Actual peak positions might be several degrees away from nominal angles
+    - **VERY IMPORTANT**: After obtaining detector images, always verify:
+        1. Peak is visible and distinguishable from hot pixels
+        2. Peak is well-centered in the ROI
+        3. Peak intensity is reasonable (adjust exposure time if needed)
+    - **VERY IMPORTANT**: Before setting any reflection as reference:
+        1. Confirm peak is clearly visible in detector image
+        2. Verify peak is well-centered in ROI
+        3. Document final angles and detector image

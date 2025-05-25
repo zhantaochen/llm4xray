@@ -283,9 +283,13 @@ class XrayExperimentSPEC:
             self
         """
         # Remove the reflection from the ubcalculator
-        self.ubcalc.del_reflection(tag)
+        try:
+            self.ubcalc.del_reflection(tag)
+        except ValueError as e:
+            print(f"ValueError when deleting reflection in ubcalc: {e}")
         # Remove the tag from the existing reflections list
-        self._existing_reflections.remove(tag)
+        if tag in self._existing_reflections:
+            self._existing_reflections.remove(tag)
         return self
 
     def _calc_ub(self, idx1: str, idx2: str):
