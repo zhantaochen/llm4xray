@@ -10,7 +10,7 @@ from llm4xray.xrayexpt.sample import Sample
 from llm4xray.xrayexpt.xrd import TorchXRDCalculator
 from llm4xray.xrayexpt.image import DetectorImage
 from llm4xray.xrayexpt.roi import ROI
-from llm4xray.xrayexpt.helpers import df_to_llm_friendly_format
+from llm4xray.xrayexpt.helpers import df_to_llm_friendly_format, compose_structure_info
 from llm4xray.metric.symmetry import get_symmetry_operations
 from llm4xray.metric.relative_angle import get_min_relative_angle
 from llm4xray.xrayexpt.experiment_spec_utils import FitUtils
@@ -47,6 +47,7 @@ class XrayExperimentSPEC:
         }
         self._default_sample_params = {
             'structure': None,
+            'true_structure': None,
             'orientation': None,
             'size': (1.0, 1.0, 1.0), # mm
         }
@@ -83,6 +84,7 @@ class XrayExperimentSPEC:
     def _setup_sample(self):
         self.sample = Sample(
             structure=self.sample_params['structure'],
+            true_structure=self.sample_params['true_structure'],
             orientation=self.sample_params['orientation'],
             size=self.sample_params['size'],
         )
@@ -105,8 +107,8 @@ class XrayExperimentSPEC:
         self._setup_beam()
         self._setup_sample()
         self._setup_diffractometer()
-        self.xrd_calc_torch = TorchXRDCalculator(
-            structure=self.sample.structure, wavelength=self.beam.wavelength,
+        self._xrd_calc = TorchXRDCalculator(
+            structure=self.sample.true_structure, wavelength=self.beam.wavelength,
         )
         self.roi = ROI(
             x_max=self.diffractometer_params['npix_x']-1,
@@ -115,6 +117,15 @@ class XrayExperimentSPEC:
         self._clear_constraints()
         self._reset_ubcalc()
         self._existing_reflections = []
+
+    @property
+    def xrd_calc(self):
+        """
+        Returns the XRD calculator for the sample structure.
+        """
+        return TorchXRDCalculator(
+            structure=self.sample.structure, wavelength=self.beam.wavelength,
+        )
     
     @property
     def motor_pos(self,):
@@ -357,7 +368,7 @@ class XrayExperimentSPEC:
 
     def _get_detector_image(self, exposure_time: float=1.0):
         q_vectors_sample = self.diffractometer.cur_q_vectors_sample
-        intensity = self.xrd_calc_torch(
+        intensity = self._xrd_calc(
             q_vectors_sample, q_sigma=0.1
         )
         image = DetectorImage(
@@ -378,7 +389,7 @@ class XrayExperimentSPEC:
             image (ndarray): the measured image
         """
         q_vectors_sample = self.diffractometer.cur_q_vectors_sample
-        intensity = self.xrd_calc_torch(
+        intensity = self._xrd_calc(
             q_vectors_sample, q_sigma=0.1
         )
         image = DetectorImage(
@@ -489,7 +500,7 @@ class XrayExperimentSPEC:
         str
             Markdown formatted string with available structure and peak information.
         """
-        sample_info = self.sample.structure_info
+        sample_info = compose_structure_info(self.sample.structure, precision=4)
         peak_info = self.list_peaks(**kwargs)
         # Combine them with proper section headers
         combined_info = "# XRD Analysis Results\n\n"
@@ -535,14 +546,14 @@ class XrayExperimentSPEC:
         """
         
         if not include_rel_angle:
-            df = self.xrd_calc_torch.xrd_peaks.copy()
+            df = self.xrd_calc.xrd_peaks.copy()
         else:
             def calculate_theta_rel_angle(row):
                 hkl = row.hkl[0]
                 rel_angle = self.calculate_relative_angle(hkl, self.diffractometer_params['n_phi'])
                 theta = row.tth/2
                 return theta - rel_angle
-            df = self.xrd_calc_torch.xrd_peaks.copy()
+            df = self.xrd_calc.xrd_peaks.copy()
             df['theta_minus_rel_angle'] = df.apply(calculate_theta_rel_angle, axis=1)
 
         peak_info = df_to_llm_friendly_format(
@@ -602,7 +613,7 @@ class XrayExperimentSPEC:
         """
         R_pred = self.ubcalc.U
         R_target = self.sample.orientation_diffcalc
-        symm_ops = get_symmetry_operations(self.sample.structure)
+        symm_ops = get_symmetry_operations(self.sample.true_structure)
         ang = get_min_relative_angle(
             R_pred, R_target, symm_ops
         )
@@ -1008,3 +1019,39 @@ class XrayExperimentSPEC:
             result["message"] = f"Error moving to HKL({H}, {K}, {L}): {str(e)}"
             result["details"]["error"] = str(e)
             return result
+        
+    # def uplat(self,):
+    #     """
+    #     Update the lattice estimations based on the current UB matrix.
+
+    #     Returns:
+    #         dict: A dictionary containing self, success status, and message
+    #     """
+
+    #     if self.ubcalc.UB is None or self.ubcalc.U is None:
+    #         message = "UB or U matrix is not calculated yet. Please calculate it using the calc_ub method first."
+    #         success = False
+    #     else:
+    #         try:
+    #             # Get the UB matrix
+    #             ub_matrix = self.ubcalc.UB
+    #             # Get the U matrix
+    #             u_matrix = self.ubcalc.U
+
+    #             b_matrix = u_matrix.T @ ub_matrix
+                
+    #             # Update the sample structure with the new lattice parameters
+    #             self.sample.structure.lattice = Lattice.from_matrix(b_matrix).reciprocal_lattice.copy()
+                
+    #             message = "Lattice parameters updated based on UB matrix."
+    #             success = True
+    #         except Exception as e:
+    #             message = f"Error updating lattice parameters: {str(e)}"
+    #             success = False
+
+    #     output = {
+    #         # "object": self,            # The updated experiment object
+    #         "success": success,     # Whether the operation was successful 
+    #         "message": message,
+    #     }
+    #     return output

@@ -167,6 +167,26 @@ You may use the MCP tool `call_method` to make use of the `expt.get_sample_infor
         "env_file": "Path to the .env file to load"
         },
         "returns": "Dictionary of loaded environment variables"
+    },
+    "optimize_lattice_parameter": {
+        "description": "Optimizes a single lattice parameter based on measured 2θ for a given (H,K,L) reflection using Bragg's law and pymatgen",
+        "parameters": {
+            "a": "lattice parameter a in Angstroms (float)",
+            "b": "lattice parameter b in Angstroms (float)",
+            "c": "lattice parameter c in Angstroms (float)",
+            "alpha": "lattice angle alpha in degrees (float)",
+            "beta": "lattice angle beta in degrees (float)",
+            "gamma": "lattice angle gamma in degrees (float)",
+            "H": "Miller indices H (float)",
+            "K": "Miller indices K (float)",
+            "L": "Miller indices L (float)",
+            "two_theta_measured": "Measured 2θ angle in degrees (float)",
+            "wavelength": "X-ray wavelength in Angstroms (float)",
+            "target_param": "Parameter to optimize: 'a', 'b', 'c', 'alpha', 'beta', or 'gamma' (optional, default: 'a')",
+            "session_id": "Session ID to use (optional, creates new session if not provided)",
+            "store_as": "Name to store the optimized lattice parameters under (optional)"
+        },
+        "returns": "Detailed optimization results including original vs optimized parameters, d-spacing calculations, and optimization statistics"
     }
 }
 ```
@@ -188,6 +208,8 @@ Available options are listed below:
     - arguments: please see the function header provided below and use as you see fit
     - session_id: use the same existing session id (typically create one and use it consistently)
     - store_as: not required but feel free to use this as you see fit
+    - **⚠️ IMPORTANT: This information comes from theoretical calculations (e.g., DFT) and does not exactly match the real sample you are measuring ⚠️**
+    - **⚠️ IMPORTANT: For example, the calculated and real lattice parameters might be different; you should expect to fine tune the peaks you find and adjust estimated lattice parameters accordingly ⚠️**
     ```python
     def get_sample_information(self, **kwargs):
         """
@@ -226,6 +248,27 @@ Available options are listed below:
         - Use this command if you want to refine the orientation matrix estimation, this can be useful when the provided lattice parameters are not accurate enough such as due to thermal expansion or other effects. 
         - This command will only affect the information provided through the `expt.get_sample_information()` method, and will not affect the actual diffractometer status.
         - This command also does not directly affect the UB matrix calculation, but it can be used to refine the orientation matrix estimation.
+        - **⚠️ IMPORTANT: As mentioned above, the provided lattice parameters might be inaccurate. You should expect to fine tune the peaks you find and adjust estimated lattice parameters accordingly. ⚠️**
+        - **⚠️ IMPORTANT: One common scenario to adjust lattice parameters is after optimizing a peak's two-theta. ⚠️** Specifically:
+            - You can use the provided sample information (e.g., a calculated two theta) to locate around a peak, say (0, 0, L)
+            - Then you perform optimization to maximize the peak's intensity and locate the peak at the detector center
+            - You can read the optimized two theta (either `nu` or `delta` depending on which geometry you use), and then use the MCP tool `optimize_lattice_parameter` to optimize as you wish. 
+
+- To optimize a lattice parameter based on measured peak position, use the MCP tool `optimize_lattice_parameter` with following entries:
+    - a: lattice parameter a in float
+    - b: lattice parameter b in float
+    - c: lattice parameter c in float
+    - alpha: lattice angle alpha in float
+    - beta: lattice angle beta in float
+    - gamma: lattice angle gamma in float
+    - H: Miller indice H in float
+    - K: Miller indice K in float
+    - L: Miller indice L in float
+    - two_theta_measured: the optimized 2θ value from peak fitting (in degrees)
+    - wavelength: X-ray wavelength in Angstroms (obtain it via `expt.beam.wavelength`)
+    - target_param: which parameter to optimize, e.g., "c" to refine the c lattice parameter
+    - session_id: use the existing session id (typically create one and use it consistently)
+    - store_as: `optimized_lattice`, i.e., save as `optimized_lattice` so you can access the refined parameters later
 
 - Use the `execute_command` MCP tool to move a motor (`mu`, `phi`, `chi`, `eta`, `delta`, `nu`) to a specific position with the following syntax: 
     - `execute_command(command="mv [motor] [value]", object_name="expt", session_id="session1", store_as="expt")`, where:
@@ -420,20 +463,34 @@ Available options are listed below:
         - For purely specular peaks, `phi` orientation doesn't matter (no in-plane component)
 
     2. Second Reference Reflection (Non-Parallel to the previous one and either in the `(H,0,L)` plane or `(0,K,L)` plane)
-            - **⚠️ IMPORTANT: Avoid purely in-plane peaks (H,K,0) at this stage ⚠️**
-            - **Horizontal geometry**: Keep `chi=0`, set `mu` = the value in the `theta_minus_rel_angle` column and `nu` ≈ 2θ, ONLY proceed when `theta_minus_rel_angle > 2 degrees` or equivalently `mu > 2 degrees`
-            - **Vertical geometry**: Keep `chi=90`, set `eta` = the value in the `theta_minus_rel_angle` column and `delta` ≈ 2θ, ONLY proceed when `theta_minus_rel_angle > 2 degrees` or equivalently `eta > 2 degrees`
-            - **⚠️ IMPORTANT: The `theta_minus_rel_angle` column in the sample information table gives you the exact value to use for `eta` (vertical geometry) or `mu` (horizontal geometry) ⚠️**
-            - **⚠️ IMPORTANT: Only consider peaks where `theta_minus_rel_angle` > 2 (not its absolute value) ⚠️**
 
-            - If you need a peak not listed in the table, use the `calculate_relative_angle` method to compute θ - `rel_angle` (a.k.a. `theta_minus_rel_angle`)
+        - **⚠️ IMPORTANT: Avoid purely in-plane peaks (H,K,0) at this stage ⚠️**
 
-            - When keeping all above constraints satisfied, try to prioritize a peak that maximizes the ratio of `H` (or `K`) to `L`
-            - within allowable options, you also want to find a peak with intensity 
-                - However, this is not necessary; finding a weak yet usable peak is better than finding nothing
-                - Do NOT let this block you from peaks, even a peak with 1% intensity can be very obvious on detector
-                - You can also choose a larger exposure time if you are concerned with the peak intensity 
-            - **⚠️ IMPORTANT: Only add this as a reference reflection when you can clearly see a peak in the detector center ⚠️**
+        - **Horizontal geometry**: Keep `chi=0`, set `mu` = the value in the `theta_minus_rel_angle` column and `nu` ≈ 2θ, ONLY proceed when `theta_minus_rel_angle > 2 degrees` or equivalently `mu > 2 degrees`
+
+        - **Vertical geometry**: Keep `chi=90`, set `eta` = the value in the `theta_minus_rel_angle` column and `delta` ≈ 2θ, ONLY proceed when `theta_minus_rel_angle > 2 degrees` or equivalently `eta > 2 degrees`
+
+        - **⚠️ IMPORTANT: The `theta_minus_rel_angle` column in the sample information table gives you the exact value to use for `eta` (vertical geometry) or `mu` (horizontal geometry) ⚠️**
+        - **⚠️ IMPORTANT: Only consider peaks where `theta_minus_rel_angle` > 2 (NOT its absolute value; NOT its absolute value; NOT its absolute value) ⚠️**
+        - **⚠️ IMPORTANT: The case of -`theta_minus_rel_angle` <  -2 is NOT valid ⚠️**
+
+        - For example:
+            - `theta_minus_rel_angle=5.1` with a relative intensity 60%: Perfect choice and go for it!
+            - `theta_minus_rel_angle=5.1` with a relative intensity 6%: Not as good but certainly a solid choice as well -- remember to increase exposure time when measuring!
+            - `theta_minus_rel_angle=1.8`: since `theta_minus_rel_angle=1.8 < 2.0`, do NOT pick this option
+            - `theta_minus_rel_angle=-1.8`: since `theta_minus_rel_angle=-1.8 < 2.0`, do NOT pick this option
+            - `theta_minus_rel_angle=-18`: since `theta_minus_rel_angle=-18 < 2.0`, do NOT pick this option
+
+        - If you need a peak not listed in the table, use the `calculate_relative_angle` method to compute θ - `rel_angle` (a.k.a. `theta_minus_rel_angle`)
+
+        - When keeping all above constraints satisfied, try to prioritize a peak that maximizes the ratio of `H` (or `K`) to `L`
+
+        - within allowable options, you also want to find a peak with intensity 
+            - However, this is not necessary; finding a weak yet usable peak is better than finding nothing
+            - Do NOT let this block you from peaks, even a peak with 1% intensity can be very obvious on detector
+            - You can also choose a larger exposure time if you are concerned with the peak intensity 
+
+        - **⚠️ IMPORTANT: Only add this as a reference reflection when you can clearly see a peak in the detector center ⚠️**
 
     3. Verification Step
         - After identifying two reliable reference reflections, use the calculated UB matrix to predict positions of additional peaks

@@ -15,6 +15,8 @@ import io
 import matplotlib.pyplot as plt
 from matplotlib import cm
 import numpy as np
+from pymatgen.core import Lattice
+from scipy.optimize import minimize_scalar
 
 from mcp.server.fastmcp import FastMCP, Context, Image
 from starlette.applications import Starlette
@@ -264,48 +266,6 @@ def execute_function(function_name: str, arguments: str = "", session_id: str = 
     
     if not func:
         return f"Function '{function_name}' not found in session {session_id}."
-    
-    # try:
-        # Parse the arguments string into actual Python objects
-        # if arguments.strip():
-        #     args_code = f"[{arguments}]"
-        #     args_list = ast.literal_eval(args_code)
-        #     result = func(*args_list)
-        # else:
-        #     result = func()
-
-#         args = []
-#         kwargs = {}
-        
-#         if arguments.strip():
-#             # Simple approach: Execute a wrapper function that parses the arguments directly
-#             code_to_execute = f"""
-# def execute_with_args(**kwargs_temp):
-#     # Any positional args will be in kwargs_temp['args']
-#     # Any keyword args will be properly collected
-#     return kwargs_temp
-# result = execute_with_args({arguments})
-# """
-#             local_vars = {'result': None}
-#             exec(code_to_execute, {}, local_vars)
-            
-#             # Get the result from our execution
-#             result_dict = local_vars.get('result', {})
-            
-#             # Check if 'args' is in the dict - if so, these are positional arguments
-#             if 'args' in result_dict:
-#                 args = result_dict.pop('args')
-#                 if not isinstance(args, (list, tuple)):
-#                     args = [args]  # Convert single value to list
-            
-#             # Everything else is a keyword argument
-#             kwargs = {k: v for k, v in result_dict.items()}
-            
-#             print(f"Parsed arguments: args={args}, kwargs={kwargs}")
-        
-#         # Call the method with the appropriate arguments
-#         print(f"Calling {func} with args={args}, kwargs={kwargs}")
-#         result = func(*args, **kwargs)
 
     try:
         # Parse and process the arguments
@@ -1008,6 +968,168 @@ def list_sessions(ctx: Context = None) -> str:
         result += f"  Current object: {current if current else 'None'}\n\n"
     
     return result
+
+
+@mcp.tool()
+def optimize_lattice_parameter( a: float, b: float, c: float, alpha: float, beta: float, gamma: float, 
+                                H: float, K: float, L: float,
+                                two_theta_measured: float, 
+                                wavelength: float, target_param: str = 'a', 
+                                session_id: str = None, store_as: str = None, 
+                                ctx: Context = None) -> str:
+    """
+    Optimize a single lattice parameter based on measured 2θ for a given (H,K,L) reflection.
+    
+    Args:
+        a, b, c: Lattice constants in Angstroms
+        alpha, beta, gamma: Lattice angles in degrees
+        H, K, L: Miller indices of the reflection to optimize
+        two_theta_measured: Measured 2θ angle in degrees
+        wavelength: X-ray wavelength in Angstroms
+        target_param: Parameter to optimize: 'a', 'b', 'c', 'alpha', 'beta', or 'gamma'
+        session_id: The session ID to use. If not provided, a new session will be created.
+        store_as: If provided, the result will be stored with this name in the session for later use.
+    
+    Returns:
+        String representation of updated lattice parameters with optimization information
+    """
+    
+    # Create a new session if none provided
+    if not session_id:
+        session_id = str(uuid.uuid4())
+        sessions[session_id] = {
+            "globals": {},
+            "objects": {},
+            "current_object": None
+        }
+        print(f"Created new session {session_id}")
+    elif session_id not in sessions:
+        return f"Session {session_id} not found. Please create a new session or provide a valid session ID."
+    
+    session = sessions[session_id]
+    
+    try:
+        
+        # Convert 2θ to d-spacing using Bragg's law
+        theta_rad = np.radians(two_theta_measured / 2)
+        d_observed = wavelength / (2 * np.sin(theta_rad))
+        
+        # Original parameters
+        params = {'a': a, 'b': b, 'c': c, 'alpha': alpha, 'beta': beta, 'gamma': gamma}
+        
+        def objective(x):
+            """Objective function to minimize: |d_calculated - d_observed|"""
+            # Update the target parameter
+            test_params = params.copy()
+            test_params[target_param] = x
+            
+            # Create lattice and calculate d-spacing
+            try:
+                lattice = Lattice.from_parameters(
+                    test_params['a'], test_params['b'], test_params['c'],
+                    test_params['alpha'], test_params['beta'], test_params['gamma']
+                )
+                d_calculated = lattice.d_hkl([H, K, L])
+                return abs(d_calculated - d_observed)
+            except Exception:
+                # Return large error if lattice construction fails
+                return 1e10
+        
+        # Set reasonable bounds for optimization
+        current_value = params[target_param]
+        if target_param in ['a', 'b', 'c']:
+            # For lattice constants, search within ±20% of current value
+            bounds = (current_value * 0.8, current_value * 1.2)
+        else:
+            # For angles, set reasonable physical bounds
+            if target_param in ['alpha', 'beta', 'gamma']:
+                bounds = (60, 120)  # degrees
+        
+        # Perform optimization
+        result = minimize_scalar(objective, bounds=bounds, method='bounded')
+        
+        if result.success:
+            # Update the optimized parameter
+            optimized_params = params.copy()
+            optimized_params[target_param] = result.x
+            
+            # Calculate final d-spacing for verification
+            final_lattice = Lattice.from_parameters(
+                optimized_params['a'], optimized_params['b'], optimized_params['c'],
+                optimized_params['alpha'], optimized_params['beta'], optimized_params['gamma']
+            )
+            d_final = final_lattice.d_hkl([H, K, L])
+            
+            # Add optimization info
+            optimized_params['optimization_info'] = {
+                'target_parameter': target_param,
+                'original_value': current_value,
+                'optimized_value': result.x,
+                'change': result.x - current_value,
+                'percent_change': 100 * (result.x - current_value) / current_value,
+                'd_observed': d_observed,
+                'd_calculated': d_final,
+                'd_error': abs(d_final - d_observed),
+                'success': True
+            }
+            
+            # Store the result if requested
+            if store_as:
+                print(f"Storing optimized lattice parameters as '{store_as}' in session {session_id}")
+                session["objects"][store_as] = optimized_params
+                session["current_object"] = store_as
+                print(f"Session {session_id} now has {len(session['objects'])} objects")
+            
+            # Format output
+            output = f"""Lattice Parameter Optimization Results (Session: {session_id}):
+
+Original Parameters:
+  a = {a:.6f} Å, b = {b:.6f} Å, c = {c:.6f} Å
+  α = {alpha:.3f}°, β = {beta:.3f}°, γ = {gamma:.3f}°
+
+Optimized Parameters:
+  a = {optimized_params['a']:.6f} Å, b = {optimized_params['b']:.6f} Å, c = {optimized_params['c']:.6f} Å
+  α = {optimized_params['alpha']:.3f}°, β = {optimized_params['beta']:.3f}°, γ = {optimized_params['gamma']:.3f}°
+
+Optimization Details:
+  Target parameter: {target_param}
+  Original value: {current_value:.6f}
+  Optimized value: {result.x:.6f}
+  Change: {result.x - current_value:.6f} ({100 * (result.x - current_value) / current_value:.2f}%)
+  
+  Peak: ({H}, {K}, {L})
+  Measured 2θ: {two_theta_measured:.3f}°
+  d-spacing observed: {d_observed:.6f} Å
+  d-spacing calculated: {d_final:.6f} Å
+  d-spacing error: {abs(d_final - d_observed):.8f} Å
+  
+  Optimization successful: {result.success}"""
+            
+            if store_as:
+                output += f"\n\nResult stored as '{store_as}' in session {session_id}"
+            
+            return output
+            
+        else:
+            # Optimization failed
+            error_output = f"""Lattice Parameter Optimization Failed (Session: {session_id}):
+
+Target parameter: {target_param}
+Peak: ({H}, {K}, {L})
+Measured 2θ: {two_theta_measured:.3f}°
+Error: Optimization did not converge
+
+Original parameters unchanged:
+  a = {a:.6f} Å, b = {b:.6f} Å, c = {c:.6f} Å
+  α = {alpha:.3f}°, β = {beta:.3f}°, γ = {gamma:.3f}°"""
+            
+            return error_output
+    
+    except Exception as e:
+        import traceback
+        error_traceback = traceback.format_exc()
+        return f"Error in lattice parameter optimization (Session: {session_id}): {e}\n\nTraceback:\n{error_traceback}"
+
 
 # Add a simple handler for the root path
 async def root_handler(request):

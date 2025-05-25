@@ -86,6 +86,7 @@ class Sample:
     def __init__(
         self,
         structure: Structure | str = None,
+        true_structure: Structure = None,
         orientation: dict = None,
         size: tuple = None,
     ):
@@ -99,6 +100,16 @@ class Sample:
             self.structure = structure
         else:
             raise ValueError("Invalid structure input")
+        
+        if true_structure is None:
+            self.true_structure = self.structure
+        elif isinstance(true_structure, str):
+            true_structure = Structure.from_file(true_structure)
+            self.true_structure = true_structure
+        elif isinstance(true_structure, Structure):
+            self.true_structure = true_structure
+        else:
+            raise ValueError("Invalid true_structure input")
         
         # initiate the user defined orientation
         # this is defined 
@@ -115,7 +126,7 @@ class Sample:
         self.orientation = orientation
 
         # get the initial orientation in diffcalc's convention
-        self.orientation_relative = get_initial_orientation(self.structure.lattice.reciprocal_lattice.matrix)
+        self.orientation_relative = get_initial_orientation(self.true_structure.lattice.reciprocal_lattice.matrix)
         # get the complete orientation matrix in diffcalc's convention
         # this is only used for evaluating the orientation estimation accuracy
         self.orientation_diffcalc = np.matmul(self.orientation, self.orientation_relative)
@@ -125,73 +136,22 @@ class Sample:
         self.size = size
         
         self.volume = np.prod(self.size)
-
-    @property
-    def structure_info(self, precision=4):    
-        """
-        Create a clean string representation of a pymatgen Structure object.
-        Simplifies the output by removing periodic site information and cleaning up
-        the lattice vector representation.
         
-        Parameters:
-        -----------
-        structure : pymatgen.core.structure.Structure
-            The pymatgen Structure object to process
-        precision : int, default=6
-            Number of decimal places for numerical values
-            
-        Returns:
-        --------
-        str
-            Clean string representation of the structure
-        """
-        structure = self.structure
-        # Extract lattice information
-        a, b, c = structure.lattice.abc
-        alpha, beta, gamma = structure.lattice.angles
-        volume = structure.lattice.volume
-        
-        # Get lattice vectors and clean them up
-        matrix = structure.lattice.matrix
-        A = matrix[0]
-        B = matrix[1]
-        C = matrix[2]
-        
-        # Get chemical formula
-        formula = structure.composition.reduced_formula
-        
-        # Build the output string
-        lines = []
-        lines.append(f"Structure Summary: {formula}")
-        lines.append("Lattice")
-        lines.append(f"    abc : {a:.{precision}f} {b:.{precision}f} {c:.{precision}f}")
-        lines.append(f" angles : {alpha:.{precision}f} {beta:.{precision}f} {gamma:.{precision}f}")
-        lines.append(f" volume : {volume:.{precision}f}")
-        lines.append(f"      A : {A[0]:.{precision}f} {A[1]:.{precision}f} {A[2]:.{precision}f}")
-        lines.append(f"      B : {B[0]:.{precision}f} {B[1]:.{precision}f} {B[2]:.{precision}f}")
-        lines.append(f"      C : {C[0]:.{precision}f} {C[1]:.{precision}f} {C[2]:.{precision}f}")
-        lines.append(f"    pbc : {structure.lattice.pbc[0]} {structure.lattice.pbc[1]} {structure.lattice.pbc[2]}")
-        
-        return "\n".join(lines)
-        
-    def __repr__(self):
+    def __repr__(self, return_true=False):
+        if return_true:
+            structure = self.true_structure
+        else:
+            structure = self.structure
         orientation_str = "\n".join(
             [" ".join(f"{val:10.4f}" for val in row) for row in self.orientation]
         )
         info = (
             "Sample Parameters:\n"
             "-------------------\n"
-            f"Structure:\n{self.structure}\n\n"
+            f"Structure:\n{structure}\n\n"
             "Orientation Matrix:\n"
             f"{orientation_str}\n\n"
             f"Size (mm): {self.size}\n"
             f"Volume (mm³): {self.volume:.2f}\n"
         )
-        # info = (
-        #     "Sample Parameters:\n"
-        #     "-------------------\n"
-        #     f"Structure:\n{self.structure}\n\n"
-        #     f"Size (mm): {self.size}\n"
-        #     f"Volume (mm³): {self.volume:.2f}\n"
-        # )
         return info

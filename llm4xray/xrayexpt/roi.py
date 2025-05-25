@@ -12,10 +12,10 @@ class ROI:
         self.x_max = x_max
         self.z_max = z_max
         
-        self._roi_x_min = int(0)
-        self._roi_x_max = int(x_max)
-        self._roi_z_min = int(0)
-        self._roi_z_max = int(z_max)
+        self._roi_x_min = int(x_max // 4)
+        self._roi_x_max = int(x_max - x_max // 4)
+        self._roi_z_min = int(z_max // 4)
+        self._roi_z_max = int(z_max - z_max // 4)
         
     @property
     def roi_x_min(self):
