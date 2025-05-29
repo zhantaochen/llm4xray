@@ -323,13 +323,15 @@ Available options are listed below:
         - `[colormap]`: optional matplotlib colormap to use for visualization (default is 'viridis')
     - Examples:
         - Collect an image with the default 1-second exposure: `execute_command(command="pstart", object_name="expt", session_id="session1")`
-        - Collect with 1.5-second exposure and save with a specific colormap: `execute_command(command="pstart 1.5 save=detector_image.png colormap=hot", object_name="expt", session_id="session1")`
+        - Collect with 1.5-second exposure and save with a specific colormap: `execute_command(command=`pstart 1.5 save=\"path/to/detector_image.png\" colormap=hot`, object_name="expt", session_id="session1")`
 
 - Use the `execute_command` MCP tool to perform a linear scan of a motor with the following syntax:
     - `execute_command(command="dscan [motor] [start] [finish] [intervals] [time=1.0] [fit=gaussian|lorentzian;optional] [save=path;optional]", object_name="expt", session_id="session1", store_as="expt")`, where:
         - `[motor]` is the name of the motor to scan (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
         - `[start]` is the starting position (float number in degrees)
+            - **⚠️ IMPORTANT: [start] is the target starting angle (float number in degrees), NOT relative to the current angle ⚠️**
         - `[finish]` is the ending position (float number in degrees)
+            - **⚠️ IMPORTANT: [end] is the target ending angle (float number in degrees), NOT relative to the current angle ⚠️**
         - `[intervals]` is the number of points to scan (integer)
         - `[time]` is the exposure time in seconds for each point (float number, optional, default: 1.0)
     - Examples:
@@ -338,7 +340,7 @@ Available options are listed below:
         - Scan `eta` from -2° to 2° with 40 intervals and default exposure time:
           `execute_command(command="dscan eta -2 2 40", object_name="expt", session_id="session1")`
         - Scan with Gaussian fitting and image saving enabled:
-          `execute_command(command="dscan phi 25 30 20 0.5 fit=gaussian save=path/to/png.png", object_name="expt", session_id="session1")`
+          `execute_command(command=`dscan phi 25 30 20 0.5 fit=gaussian save=\"path/to/png.png\"`, object_name="expt", session_id="session1")`
 
 - Use the `execute_command` MCP tool to set orientation reflections for calculating the UB matrix with the following syntax:
     - Primary orientation reflection (`or0`):
@@ -438,25 +440,63 @@ Available options are listed below:
 ### General Alignment Procedure
 
 0. **General Peak Centering Guide**: The ROI is set to cover from 25% to 75% at both detector axes; if you see the peak sits at the detector edge, always try to bring the peak into the detector center before scanning.
-    - For peak centering, follow these steps:
-        1. First locate the peak at nominal calculated angles (even if it appears at detector edges)
-        2. If peak is off-center vertically:
-            - Systematically adjust `nu` in steps (try 0° → +2° → +4° → ... or 0° → -2° → -4° → ...), or even in ±3° steps
-            - Take detector images at each step until peak approaches center
-            - Fine tune with smaller steps once peak is near center
-        3. If peak is off-center horizontally:
-            - Systematically adjust `delta` in steps (try nominal ±2°)
-            - Take detector images at each step until peak approaches center
-            - Fine tune with smaller steps once peak is near center
-        4. Iterate between `nu` and `delta` adjustments if needed
-    - Only proceed with scans after peak is well-centered in the ROI
+
+    **CRITICAL: Distinguish Real Peaks from Hot Pixels**
+    - **Real diffraction peaks**: Relatively broad intensity distribution across multiple pixels
+    - **Hot pixels**: Single bright yellow squares scattered on detector - these are NOT peaks!
+    - Only center real broad peaks, never mistake hot pixels for diffraction peaks
+
+    **Peak Centering Reference**
+    - Target: Position peak at the center of ROI (dashed box)
+
+    **Systematic Peak Centering Process:**
+    1. **Initial Peak Location**: 
+        - First locate the real broad peak at nominal calculated angles (even if it appears at detector edges)
+        - Verify you can see the characteristic broad intensity distribution (not just hot pixels)
+
+    2. **Primary controls to adjust**
+        - **Primary control for vertical reflection**: `delta` and `chi`
+        - **Primary control for horizontal reflection**: `nu` and `chi`
+        - **Method**: 
+            - Try +2° or -2° for each angle to see which direction makes the peak more centered
+            - Systematically adjust in steps (try ±2° → ±4° → larger steps if needed)
+        - **Example Scenario** (using `delta` as an example, same works for `nu` and `chi`):
+            - You observed a partial peak at the detector edge
+                - Suppose you got the current angle `delta=45°` 
+            - You moved `delta` relatively by +2° (`delta=47°`) and the peak disappeared
+                - You realized that positive `delta` movements is not good
+            - You moved `delta` relatively by -2° (`delta=45°`) to recover the peak
+            - You moved `delta` relatively by -2° (`delta=43°`) and observed a more centered peak
+            - You keep moving `delta` in the negative directions step by step
+                - You will check the peak location after each adjustment
+                - Until you see it sits nicely inside the dashed box (ROI)
+        - **Important**: 
+            - The magnitude of adjustment steps can be 1°, 2°, 3°, ..., as you see fit
+            - Don't be afraid to make large adjustments if peak is far from center
+            - Don't adjust `eta` or `mu` while centering, as it will only change the intensity instead of the position
+
+    5. **Iterative Optimization**:
+        - Iterate between `delta` or `nu`, and `chi` adjustments as needed
+        - Make step-by-step adjustments with verification images at each step
+        - Don't hesitate to make larger steps if smaller ones aren't working
+        - Fine-tune with smaller steps once peak approaches the center intersection
+
+    **Key Lessons Learned:**
+    - Peak centering may require larger adjustments than initially expected
+    - The direction of motor effects can be counterintuitive (e.g., decrease delta to move right)
+    - Step-by-step verification with images prevents losing track of real peaks
+    - Dashed box ROI is the definitive centering target
+
+    **Final Verification:**
+    - Only proceed with scans after peak is well-centered at white dashed line intersection
     - Save detector images at each major adjustment for documentation
+    - Confirm peak quality and position before optimization scans
 
 1. **Initial Alignment**: Finding Reference Reflections for UB Matrix Determination
 
     1. First Reference Reflection (Specular)
         - Choose a specular reflection that aligns with your crystal's surface normal
-            - If your crystal has $c \gg a,b$, the $c$-axis is likely the surface normal (around which `phi` rotates)
+            - If your crystal has $c >> a,b$, the $c$-axis is likely the surface normal (around which `phi` rotates)
             - In this case, search for a (0,0,L) peak
             - Other possibilities include $a$ or $b$ as surface normal, or none of the principal axes
         - Set diffractometer angles:
@@ -501,9 +541,12 @@ Available options are listed below:
         - If unsuccessful, re-evaluate and redefine your reference reflections
 
 2. **Fine Tuning the Alignment**: After roughly identifying a potential peak (visible on detector but weak or off-center), you may want to perform fine tuning, especially for important peaks:
+    - **⚠️ IMPORTANT: Make sure you have properly centered peaks before fine-tuning them ⚠️**
     - While any combination of the six angles can be adjusted (within instrument limits), focus primarily on `eta`/`mu`, `chi`, and `delta`/`nu` for vertical/horizontal geometry.
     - These recommendations are based on experienced scientists' practices
     - Recommended Tuning Sequence
+        - First, make sure that the peak is properly centered
+            - Follow the instructions provided in **General Peak Centering Guide** before proceeding
         - **Vertical geometry**: `eta` → `chi` → [optional additional `eta` and `chi` cycles] → `delta` 
         - **Horizontal geometry**: `mu` → `chi` → [optional additional `mu` and `chi` cycles] → `nu`
     - Consider different resolutions of scanning for different angles:

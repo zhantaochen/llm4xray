@@ -592,19 +592,31 @@ Example usage:
             # Default parameters
             method_kwargs = {"time": 1.0}
             
+            # Join args back and parse more carefully
+            full_command = " ".join(args)
+            
             # Parse time if provided
-            if len(args) >= 1:
+            if args and not args[0].startswith("save=") and not args[0].startswith("colormap="):
                 try:
                     method_kwargs["time"] = float(args[0])
+                    # Remove time from full_command for further parsing
+                    full_command = full_command.split(args[0], 1)[1].strip()
                 except ValueError:
                     return f"Error: Exposure time must be a number, got '{args[0]}'"
             
-            # Parse additional parameters
-            for i in range(1, len(args)):
-                if args[i].startswith("save="):
-                    method_kwargs["save_path"] = args[i].split("=")[1]
-                elif args[i].startswith("colormap="):
-                    method_kwargs["colormap"] = args[i].split("=")[1]
+            # Parse save path - handle quotes
+            import re
+            save_match = re.search(r'save="([^"]*)"', full_command)
+            if not save_match:
+                save_match = re.search(r'save=([^\s]+)', full_command)
+            
+            if save_match:
+                method_kwargs["save_path"] = save_match.group(1)
+            
+            # Parse colormap
+            colormap_match = re.search(r'colormap=([^\s]+)', full_command)
+            if colormap_match:
+                method_kwargs["colormap"] = colormap_match.group(1)
             
         elif cmd == "dscan":
             if len(args) < 4:
@@ -625,21 +637,42 @@ Example usage:
                 "time": 1.0
             }
             
-            # Optional time parameter
-            if len(args) >= 5:
-                try:
-                    method_kwargs["time"] = float(args[4])
-                except ValueError:
-                    return f"Error: Exposure time must be a number, got '{args[4]}'"
+            # Join remaining args to handle spaces in paths properly
+            remaining_args = args[4:] if len(args) > 4 else []
+            full_remaining = " ".join(remaining_args)
             
-            # Process optional named parameters (fit and save)
-            if len(args) >= 6:
-                for arg in args[5:]:
-                    if arg.startswith("fit="):
-                        method_kwargs["fit"] = arg.split("=")[1]
-                    elif arg.startswith("save="):
-                        # Map save to save_path parameter
-                        method_kwargs["save_path"] = arg.split("=", 1)[1]  # Use maxsplit=1 to handle paths with = in them
+            # Parse time parameter (if it's not a named parameter)
+            time_set = False
+            if remaining_args:
+                first_arg = remaining_args[0]
+                if not first_arg.startswith("fit=") and not first_arg.startswith("save="):
+                    try:
+                        method_kwargs["time"] = float(first_arg)
+                        time_set = True
+                        # Remove time from the string for further parsing
+                        if len(remaining_args) > 1:
+                            full_remaining = " ".join(remaining_args[1:])
+                        else:
+                            full_remaining = ""
+                    except ValueError:
+                        # If it's not a valid float, treat it as a named parameter
+                        pass
+            
+            # Parse named parameters using regex to handle quoted paths
+            import re
+            
+            # Parse fit parameter
+            fit_match = re.search(r'fit=([^\s]+)', full_remaining)
+            if fit_match:
+                method_kwargs["fit"] = fit_match.group(1)
+            
+            # Parse save parameter - handle both quoted and unquoted paths
+            save_match = re.search(r'save="([^"]*)"', full_remaining)
+            if not save_match:
+                save_match = re.search(r'save=([^\s]+)', full_remaining)
+            
+            if save_match:
+                method_kwargs["save_path"] = save_match.group(1)
             
             # Set positional arguments
             method_args = [motor, start, finish]
@@ -728,6 +761,8 @@ Example usage:
                 fig, ax = plt.subplots(figsize=figsize)
                 # im = ax.imshow(image_data, cmap=cm.get_cmap(method_kwargs['colormap']))
                 im = ax.imshow(image_data, cmap=cm.get_cmap(method_kwargs.get('colormap', 'viridis')))
+                ax.vlines([image_data.shape[1]//2], obj.roi.roi_x_min, obj.roi.roi_x_max, colors='w', linestyles='dotted')
+                ax.hlines([image_data.shape[0]//2], obj.roi.roi_z_min, obj.roi.roi_z_max, colors='w', linestyles='dotted')
                 if hasattr(obj, 'roi'):
                     ax.vlines([obj.roi.roi_z_min, obj.roi.roi_z_max], obj.roi.roi_x_min, obj.roi.roi_x_max, colors='r', linestyles='dashed')
                     ax.hlines([obj.roi.roi_x_min, obj.roi.roi_x_max], obj.roi.roi_z_min, obj.roi.roi_z_max, colors='r', linestyles='dashed')
