@@ -443,8 +443,6 @@ class XrayExperimentSPEC:
             finish (float): the maximum value of the parameter
             intervals (int): the number of points to scan
             time (float): exposure time for each point
-            plot (bool): Whether to generate and return a plot image (default: True)
-            save_path (str, optional): Path to save the figure
             
         Returns:
             dict: A dictionary containing self, success status, message, and optional plot image

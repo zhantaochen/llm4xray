@@ -123,7 +123,7 @@ You may use the MCP tool `call_method` to make use of the `expt.get_sample_infor
         "supported_commands": [
             "mv [motor] [pos] - Move a motor to the specified position",
             "mvr [motor] [pos] - Move a motor by a relative amount",
-            "dscan [motor] [start] [finish] [intervals] [time=1.0] [fit=gaussian|lorentzian;optional] [save=path;optional] - Perform a detector scan",
+            "dscan [motor] [start] [finish] [intervals] [time=1.0] [fit=gaussian|lorentzian;optional] [roi=center_roi|vertical_roi|horizontal_roi] [save=path;optional] - Perform a motor scan",
             "pstart [time] [save; optional] [colormap; optional] - Collect detector image with specified exposure time",
             "ca [H] [K] [L] - Calculate motor positions for specified HKL",
             "freeze [motor] [angle] - Freeze a motor value for motor position calculation",
@@ -326,7 +326,7 @@ Available options are listed below:
         - Collect with 1.5-second exposure and save with a specific colormap: `execute_command(command=`pstart 1.5 save=\"path/to/detector_image.png\" colormap=hot`, object_name="expt", session_id="session1")`
 
 - Use the `execute_command` MCP tool to perform a linear scan of a motor with the following syntax:
-    - `execute_command(command="dscan [motor] [start] [finish] [intervals] [time=1.0] [fit=gaussian|lorentzian;optional] [save=path;optional]", object_name="expt", session_id="session1", store_as="expt")`, where:
+    - `execute_command(command="dscan [motor] [start] [finish] [intervals] [time=1.0] [fit=gaussian|lorentzian;optional] [roi=center_roi|vertical_roi|horizontal_roi] [save=path;optional]", object_name="expt", session_id="session1", store_as="expt")`, where:
         - `[motor]` is the name of the motor to scan (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
         - `[start]` is the starting position (float number in degrees)
             - **⚠️ IMPORTANT: [start] is the target starting angle (float number in degrees), NOT relative to the current angle ⚠️**
@@ -334,6 +334,10 @@ Available options are listed below:
             - **⚠️ IMPORTANT: [end] is the target ending angle (float number in degrees), NOT relative to the current angle ⚠️**
         - `[intervals]` is the number of points to scan (integer)
         - `[time]` is the exposure time in seconds for each point (float number, optional, default: 1.0)
+        - `[roi]` can be `center_roi`, `vertical_roi`, or `horizontal_roi`, details below. This indicates the corresponding ROI of the scan results you want to look at:
+            - `center_roi` is a broad square ROI centering in the detector image and covers from 25% to 75% over both axes
+            - `vertical_roi` is a rectangular ROI centering in the detector image and has its longer side aligned vertically, which is useful to capture whether the peak is horizontally centered within the detector
+            - `horizontal_roi` is a rectangular ROI centering in the detector image and has its longer side aligned horizontally, which is useful to capture whether the peak is vertically centered within the detector
     - Examples:
         - Scan `phi` from -1° to 1° with 20 intervals and 0.5 second exposure per point:
           `execute_command(command="dscan phi -1 1 20 0.5", object_name="expt", session_id="session1")`
@@ -458,36 +462,47 @@ Available options are listed below:
         - **Primary control for vertical reflection**: `delta` and `chi`
         - **Primary control for horizontal reflection**: `nu` and `chi`
         - **Method**: 
-            - Try +2° or -2° for each angle to see which direction makes the peak more centered
-            - Systematically adjust in steps (try ±2° → ±4° → larger steps if needed)
-        - **Example Scenario** (using `delta` as an example, same works for `nu` and `chi`):
-            - You observed a partial peak at the detector edge
-                - Suppose you got the current angle `delta=45°` 
-            - You moved `delta` relatively by +2° (`delta=47°`) and the peak disappeared
-                - You realized that positive `delta` movements is not good
-            - You moved `delta` relatively by -2° (`delta=45°`) to recover the peak
-            - You moved `delta` relatively by -2° (`delta=43°`) and observed a more centered peak
-            - You keep moving `delta` in the negative directions step by step
-                - You will check the peak location after each adjustment
-                - Until you see it sits nicely inside the dashed box (ROI)
-        - **Important**: 
-            - The magnitude of adjustment steps can be 1°, 2°, 3°, ..., as you see fit
-            - Don't be afraid to make large adjustments if peak is far from center
-            - Don't adjust `eta` or `mu` while centering, as it will only change the intensity instead of the position
+            - Perform a wide scan over a chosen motor and a ROI
+                    
+                | Reflection geometry | `vertical_roi` | `horizontal_roi` |
+                | ---------- | --------- | --------- |
+                | Vertical reflection | `delta` | `chi` |
+                | Horizontal reflection | `chi` | `mu` |
+            
+            - A suggested scan range is ±5° relative to the current motor position
+            - Example process 1 (in vertical reflection):
+                - You are sitting at `delta=45` and `chi=88`
+                - You observed a peak slightly off the center
+                - You performed a scan for `delta` using the `vertical_roi`: `dscan delta 40 50 50 roi=vertical_roi fit=gaussian save=save_path`
+                - Move to optimal `delta` position
+                - You then performed a scan for `chi` using the `horizontal_roi`: `dscan chi 83 93 50 roi=horizontal_roi fit=gaussian save=save_path`
+                - Move to optimal `chi` position
+            - Example process 2 (in vertical reflection):
+                - You are sitting at `delta=40` and `chi=88`
+                - You observed a peak sitting at the detector edge
+                - You performed a even wider scan for `delta` using the `vertical_roi`: `dscan delta 34 50 50 roi=vertical_roi fit=gaussian save=save_path`
+                - Move to optimal `delta` position
+                - You then performed a scan for `chi` using the `horizontal_roi`: `dscan chi 80 96 50 roi=horizontal_roi fit=gaussian save=save_path`
+                - Move to optimal `chi` position
 
-    5. **Iterative Optimization**:
-        - Iterate between `delta` or `nu`, and `chi` adjustments as needed
-        - Make step-by-step adjustments with verification images at each step
-        - Don't hesitate to make larger steps if smaller ones aren't working
-        - Fine-tune with smaller steps once peak approaches the center intersection
+    3. Troubleshooting: Severely Off-Center Peaks
 
-    **Key Lessons Learned:**
-    - Peak centering may require larger adjustments than initially expected
-    - The direction of motor effects can be counterintuitive (e.g., decrease delta to move right)
-    - Step-by-step verification with images prevents losing track of real peaks
-    - Dashed box ROI is the definitive centering target
+        When peaks are very far from the detector center and wide scans don't provide sufficient information:
+        1. **Test each motor individually:**
+        - Make small movements in each motor direction
+        - Observe how the peak position changes on the detector
+        - Note which directions bring the peak closer to center
 
-    **Final Verification:**
+        2. **Perform targeted scans:**
+        - Based on your wiggling observations, create narrower scans
+        - Bias your scan ranges toward the directions that showed improvement
+        - Use smaller step sizes for more precision
+
+        3. **Iterate as needed:**
+        - Repeat the process with progressively smaller ranges
+        - Continue until the peak is well-centered
+
+    4. **Final Verification:**
     - Only proceed with scans after peak is well-centered at white dashed line intersection
     - Save detector images at each major adjustment for documentation
     - Confirm peak quality and position before optimization scans
@@ -553,13 +568,24 @@ Available options are listed below:
         - Finest: `eta`, `mu`, need fine resolution typically at the order of ±0.1°
         - Intermediate: `chi`, resolution of ±1° would be enough
         - `delta` and `nu` could follow the `chi`'s standard (±1°) or could even be less finer as long as the peak is properly centered.
-    -  Example Procedure (Horizontal Geometry)
-        1. Begin with `mu` scan: ±1° range
-        2. If peak not found/optimized, adjust `chi` by ±1°
-        3. Repeat `mu` scan
-        4. Continue alternating between `mu` and `chi` adjustments until peak appears bright
-        5. As final step, tune `nu` to center the peak on detector
-    - Remember that while these guidelines work in most cases, you may need to adapt your own approach based on specific crystal characteristics and diffractometer behavior.
+
+3. Summary for Peak Optimization Sequence: For reliable alignment, ALWAYS complete ALL these steps for EACH peak:
+
+    - Vertical Reflection Geometry (`chi`=90 already; in this order):
+        1. ✓ Initial positioning: Set `eta` and `delta` as needed
+        2. ✓ Delta scan: Optimize peak vertical position
+        3. ✓ Chi scan: Optimize peak horizontal position
+        4. ✓ Eta scan: Fine-tune peak intensity
+        5. ✓ Final verification: Confirm peak is centered
+
+    - Horizontal Reflection Geometry (in this order):
+        1. ✓ Initial positioning: Set `mu` and `nu` as needed 
+        2. ✓ Nu scan: Optimize peak vertical position
+        3. ✓ Chi scan: Optimize peak horizontal position
+        4. ✓ Mu scan: Fine-tune peak intensity
+        5. ✓ Final verification: Confirm peak is centered
+
+    - ⚠️ NEVER SKIP STEPS: Missing any optimization step (e.g., `chi` scans) can result in poorly centered peaks and inaccurate UB matrix determination
 
 ## Special Notes:
 

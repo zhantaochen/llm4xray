@@ -609,8 +609,9 @@ Example usage:
             if not save_match:
                 save_match = re.search(r'save=([^\s]+)', full_command)
             
-            if save_match:
-                method_kwargs["save_path"] = save_match.group(1)
+            # if save_match:
+            #     method_kwargs["save_path"] = save_match.group(1)
+            save_path = save_match.group(1) if save_match else None
             
             # Parse colormap
             colormap_match = re.search(r'colormap=([^\s]+)', full_command)
@@ -670,8 +671,9 @@ Example usage:
             if not save_match:
                 save_match = re.search(r'save=([^\s]+)', full_remaining)
             
-            if save_match:
-                method_kwargs["save_path"] = save_match.group(1)
+            # if save_match:
+            #     method_kwargs["save_path"] = save_match.group(1)
+            save_path = save_match.group(1) if save_match else None
             
             # Parse roi parameter
             roi_match = re.search(r'roi=([^\s]+)', full_remaining)
@@ -781,8 +783,7 @@ Example usage:
                 ax.set_yticks([])
                 
                 # Save to file if requested
-                if 'save_path' in method_kwargs:
-                    save_path = method_kwargs['save_path']
+                if save_path is not None:
                     # Ensure the directory exists
                     save_dir = os.path.dirname(save_path)
                     if save_dir and not os.path.exists(save_dir):
@@ -911,8 +912,7 @@ Example usage:
                 
                 
                 # Save to file if requested
-                if 'save_path' in method_kwargs:
-                    save_path = method_kwargs['save_path']
+                if save_path is not None:
                     save_dir = os.path.dirname(save_path)
                     if save_dir and not os.path.exists(save_dir):
                         os.makedirs(save_dir)
