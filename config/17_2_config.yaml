@@ -44,3 +44,14 @@ diffractometer:
   # eta_sigma: 1.5 # degrees
   # chi_sigma: 2.5 # degrees
   # mu_sigma:  2.5 # degrees
+
+roi:
+  center_roi:
+    x_range: [32, 96]
+    z_range: [32, 96]
+  horizontal_roi:
+    x_range: [0, 128]
+    z_range: [54, 74]
+  vertical_roi:
+    x_range: [54, 74]
+    z_range: [0, 128]

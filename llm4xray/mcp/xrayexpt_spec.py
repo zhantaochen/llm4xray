@@ -28,7 +28,8 @@ def create_experiment(config_path=None):
     experiment = XrayExperimentSPEC(
         beam_params=config.beam,
         diffractometer_params=config.diffractometer,
-        sample_params=config.sample
+        sample_params=config.sample,
+        roi_params=config.roi,
     )
 
     return experiment

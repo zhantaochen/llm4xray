@@ -1,7 +1,7 @@
 import numpy as np
 
 class ROI:
-    def __init__(self, x_max, z_max):
+    def __init__(self, detector_size, x_range=None, z_range=None, name=None):
         """create a region of interest (ROI) for the diffractometer
 
         Args:
@@ -9,18 +9,29 @@ class ROI:
             z_max (int): N-1 for the N pixels in the z direction
         """
         
-        self.x_max = x_max
-        self.z_max = z_max
+        self.det_x_max, self.det_z_max = detector_size
         
-        self._roi_x_min = int(x_max // 4)
-        self._roi_x_max = int(x_max - x_max // 4)
-        self._roi_z_min = int(z_max // 4)
-        self._roi_z_max = int(z_max - z_max // 4)
+        if x_range is not None:
+            self._roi_x_min, self._roi_x_max = x_range
+        else:
+            self._roi_x_min = int(self.det_x_max // 4)
+            self._roi_x_max = int(self.det_x_max - self.det_x_max // 4)
+            
+        if z_range is not None:
+            self._roi_z_min, self._roi_z_max = z_range
+        else:
+            self._roi_z_min = int(self.det_z_max // 4)
+            self._roi_z_max = int(self.det_z_max - self.det_z_max // 4)
+        
+        if name is None:
+            self.name = f"ROI_xmin{self._roi_x_min}_xmax{self._roi_x_max}_zm{self._roi_z_min}_zmax{self._roi_z_max}"
+        else:
+            self.name = name
         
     @property
     def roi_x_min(self):
         return int(np.floor(
-            np.clip(self._roi_x_min, 0, self.x_max)
+            np.clip(self._roi_x_min, 0, self.det_x_max)
         ))
     
     @roi_x_min.setter
@@ -30,7 +41,7 @@ class ROI:
     @property
     def roi_x_max(self):
         return int(np.ceil(
-            np.clip(self._roi_x_max, self.roi_x_min, self.x_max)
+            np.clip(self._roi_x_max, self.roi_x_min, self.det_x_max)
         ))
     @roi_x_max.setter
     def roi_x_max(self, value):
@@ -39,7 +50,7 @@ class ROI:
     @property
     def roi_z_min(self):
         return int(np.floor(
-            np.clip(self._roi_z_min, 0, self.z_max)
+            np.clip(self._roi_z_min, 0, self.det_z_max)
         ))
     @roi_z_min.setter
     def roi_z_min(self, value):
@@ -48,7 +59,7 @@ class ROI:
     @property
     def roi_z_max(self):
         return int(np.ceil(
-            np.clip(self._roi_z_max, self.roi_z_min, self.z_max)
+            np.clip(self._roi_z_max, self.roi_z_min, self.det_z_max)
         ))
     @roi_z_max.setter
     def roi_z_max(self, value):

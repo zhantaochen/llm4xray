@@ -494,7 +494,7 @@ result = execute_with_args({arguments})
 
 # Tool to execute terminal-like commands on experiment objects
 @mcp.tool()
-def execute_command(command: str, object_name: str, session_id: str = None, ctx: Context = None, store_as: str = None):
+def execute_command(command: str, object_name: str, session_id: str = None, ctx: Context = None):
     """
     Execute a terminal-like command on an experiment object.
     
@@ -502,7 +502,6 @@ def execute_command(command: str, object_name: str, session_id: str = None, ctx:
         command: The command to execute (e.g., "mv mu 10.5", "dscan eta -1 1 20", "pstart 2.0")
         object_name: The name of the stored experiment object to operate on
         session_id: The session ID to use
-        store_as: If provided, the result will be stored with this name in the session for later use
     
     Supported Commands:
         - mv [motor] [pos]: Move a motor to the specified position
@@ -620,7 +619,7 @@ Example usage:
             
         elif cmd == "dscan":
             if len(args) < 4:
-                return f"Usage: dscan [motor] [start] [finish] [intervals] [time=1.0] [fit=gaussian|lorentzian;optional] [save=path;optional]"
+                return f"Usage: dscan [motor] [start] [finish] [intervals] [time=1.0] [fit=gaussian|lorentzian;optional] [roi=center_roi|horizontal_roi|vertical_roi] [save=path;optional]"
             
             motor = args[0]
             
@@ -673,6 +672,11 @@ Example usage:
             
             if save_match:
                 method_kwargs["save_path"] = save_match.group(1)
+            
+            # Parse roi parameter
+            roi_match = re.search(r'roi=([^\s]+)', full_remaining)
+            if roi_match:
+                method_kwargs["roi_name"] = roi_match.group(1)
             
             # Set positional arguments
             method_args = [motor, start, finish]
@@ -749,7 +753,8 @@ Example usage:
         
         # Process the result based on its type
         if isinstance(result, dict):
-
+            
+            # process pstart result to create an image
             if "image" in result:
                 image_data = result["image"]
                     
@@ -759,13 +764,17 @@ Example usage:
                 
                 # Create the plot
                 fig, ax = plt.subplots(figsize=figsize)
-                # im = ax.imshow(image_data, cmap=cm.get_cmap(method_kwargs['colormap']))
                 im = ax.imshow(image_data, cmap=cm.get_cmap(method_kwargs.get('colormap', 'viridis')))
-                ax.vlines([image_data.shape[1]//2], obj.roi.roi_x_min, obj.roi.roi_x_max, colors='w', linestyles='dotted')
-                ax.hlines([image_data.shape[0]//2], obj.roi.roi_z_min, obj.roi.roi_z_max, colors='w', linestyles='dotted')
-                if hasattr(obj, 'roi'):
-                    ax.vlines([obj.roi.roi_z_min, obj.roi.roi_z_max], obj.roi.roi_x_min, obj.roi.roi_x_max, colors='r', linestyles='dashed')
-                    ax.hlines([obj.roi.roi_x_min, obj.roi.roi_x_max], obj.roi.roi_z_min, obj.roi.roi_z_max, colors='r', linestyles='dashed')
+                ax.vlines([image_data.shape[1]//2], 0, image_data.shape[1], colors='w', linestyles='dotted')
+                ax.hlines([image_data.shape[0]//2], 0, image_data.shape[0], colors='w', linestyles='dotted')
+                if hasattr(obj, 'rois'):
+                    for i_roi, (roi_name, roi) in enumerate(obj.rois.items()):
+                        ax.add_patch(plt.Rectangle((roi.roi_x_min, roi.roi_z_min), 
+                                                    roi.roi_x_max - roi.roi_x_min, 
+                                                    roi.roi_z_max - roi.roi_z_min, 
+                                                    edgecolor=f'C{i_roi}', facecolor='none', linestyle='dashed'))
+                    # ax.vlines([obj.roi.roi_z_min, obj.roi.roi_z_max], obj.roi.roi_x_min, obj.roi.roi_x_max, colors='r', linestyles='dashed')
+                    # ax.hlines([obj.roi.roi_x_min, obj.roi.roi_x_max], obj.roi.roi_z_min, obj.roi.roi_z_max, colors='r', linestyles='dashed')
                 
                 # Remove axis labels and ticks for cleaner look
                 ax.set_xticks([])
@@ -793,6 +802,7 @@ Example usage:
                 
                 result = Image(data=png_data, format="png")
 
+            # process dscan result to create a plot
             elif 'scan_details' in result and result['scan_details'] is not None:
                 
                 scan_details = result['scan_details']
@@ -806,85 +816,99 @@ Example usage:
                 fit_type = scan_details.get('fit_type', None)
                 fit_params = scan_details.get('fit_params', None)
                 
+                num_rois = len(scan_results)
                 # Create figure
-                plt.figure(figsize=(6.4, 4.8))
-                
-                # Plot data points
-                plt.scatter(scan_params, scan_results, color='blue', label='Data points')
-                
-                # Plot fit if available
-                if fit_params and fit_type:
-                    # Try to import fitting functions
-                    try:
-                        from llm4xray.xrayexpt.experiment_spec_utils import gaussian, lorentzian
-                    except ImportError:
-                        # Define locally if import fails
-                        def gaussian(x, a, x0, sigma, offset=0):
-                            return a * np.exp(-(x - x0)**2 / (2 * sigma**2)) + offset
+                fig = plt.figure(figsize=(6.4, 4.8 * num_rois))
+                axes = fig.subplots(num_rois, 1)
+                for i_roi, roi_name in enumerate(scan_results.keys()):
+                    ax = axes[i_roi] if num_rois > 1 else axes
+                    # Set plot labels and title
+                    ax.set_xlabel(param_name)
+                    ax.set_ylabel('Intensity')
+                    
+                    # plt.grid(True, alpha=0.3)
+                    # plt.legend()
+                    # Plot data points
+                    
+                    ax.scatter(scan_params, scan_results[roi_name], 
+                                color=f'C{i_roi}', label='Data points')
+                    
+                    # Plot fit if available
+                    if fit_params and fit_type:
+                        # Try to import fitting functions
+                        try:
+                            from llm4xray.xrayexpt.experiment_spec_utils import gaussian, lorentzian
+                        except ImportError:
+                            # Define locally if import fails
+                            def gaussian(x, a, x0, sigma, offset=0):
+                                return a * np.exp(-(x - x0)**2 / (2 * sigma**2)) + offset
 
-                        def lorentzian(x, a, x0, gamma, offset=0):
-                            return a * gamma**2 / ((x - x0)**2 + gamma**2) + offset
-                    
-                    # Create smooth curve for plotting
-                    x_smooth = np.linspace(min(scan_params), max(scan_params), 500)
-                    
-                    # Plot appropriate curve based on fit type
-                    if fit_type == 'gaussian':
-                        y_fit = gaussian(x_smooth, 
-                                        fit_params['a'], 
-                                        fit_params['x0'], 
-                                        fit_params['sigma'], 
-                                        fit_params['offset'])
-                        plt.plot(x_smooth, y_fit, 'r-', 
-                                label=f'Gaussian fit (center={fit_params["x0"]:.4f})')
-                    elif fit_type == 'lorentzian':
-                        y_fit = lorentzian(x_smooth, 
-                                        fit_params['a'], 
-                                        fit_params['x0'], 
-                                        fit_params['gamma'], 
-                                        fit_params['offset'])
-                        plt.plot(x_smooth, y_fit, 'r-', 
-                                label=f'Lorentzian fit (center={fit_params["x0"]:.4f})')
-                    
-                    # Add peak position indicator
-                    plt.axvline(x=fit_params['x0'], color='green', linestyle='--', alpha=0.7)
+                            def lorentzian(x, a, x0, gamma, offset=0):
+                                return a * gamma**2 / ((x - x0)**2 + gamma**2) + offset
+
+                        # Create smooth curve for plotting
+                        x_smooth = np.linspace(min(scan_params), max(scan_params), 500)
                         
-                    # Add fit quality info if available
-                    if 'snr' in fit_params and 'rel_errors' in fit_params and len(fit_params['rel_errors']) > 1:
-                        # Better text formatting and styling
-                        text_color = '#005500'  # Darker green for better contrast
-                        box_props = dict(
-                            boxstyle='round,pad=0.5',
-                            facecolor='#f8f8f8',  # Light gray background
-                            alpha=0.9,
-                            edgecolor='#cccccc',  # Light gray border
-                            linewidth=1
-                        )
+                        # Plot appropriate curve based on fit type
+                        if fit_type == 'gaussian':
+                            y_fit = gaussian(x_smooth, 
+                                            fit_params[roi_name]['a'], 
+                                            fit_params[roi_name]['x0'], 
+                                            fit_params[roi_name]['sigma'], 
+                                            fit_params[roi_name]['offset'])
+                            ax.plot(x_smooth, y_fit, c=f'C{i_roi}', linestyle='-', 
+                                    label=f'Gaussian fit (center={fit_params[roi_name]["x0"]:.4f})')
+                        elif fit_type == 'lorentzian':
+                            y_fit = lorentzian(x_smooth, 
+                                            fit_params[roi_name]['a'], 
+                                            fit_params[roi_name]['x0'], 
+                                            fit_params[roi_name]['gamma'], 
+                                            fit_params[roi_name]['offset'])
+                            ax.plot(x_smooth, y_fit, c=f'C{i_roi}', linestyle='-', 
+                                    label=f'Lorentzian fit (center={fit_params[roi_name]["x0"]:.4f})')
                         
-                        # Format the text in a more organized way
-                        fit_info = (
-                            f"Fit Quality Metrics:\n"
-                            f"SNR: {fit_params['snr']:.3E}\n"
-                            f"Center: {fit_params['x0']:.4f} ± {fit_params['x0']*fit_params['rel_errors'][1]:.4f}\n"
-                            f"Rel. Error: {fit_params['rel_errors'][1]:.2%}"
-                        )
+                        # Add peak position indicator
+                        # plt.axvline(x=fit_params[roi_name]['x0'], color=f'C{i_roi}', linestyle='--', alpha=0.7)
+                        ax.vlines([fit_params[roi_name]['x0']],
+                                  ymin=min(scan_results[roi_name]), 
+                                  ymax=max(scan_results[roi_name]), 
+                                  colors=f'C{i_roi}', linestyles='--', alpha=0.7)
                         
-                        # Position in the upper right corner to avoid overlap with data points
-                        plt.text(0.98, 0.95, fit_info, 
-                                horizontalalignment='right',
-                                verticalalignment='top',
-                                transform=plt.gca().transAxes, 
-                                color=text_color,
-                                fontsize=9,
-                                family='monospace',
-                                bbox=box_props)
+                        try:
+                            ax.set_title(f'ROI: {roi_name}; Center: {fit_params[roi_name]["x0"]:.4f} ± {fit_params[roi_name]["rel_errors"][1]:.4f}')
+                        except (KeyError, IndexError):
+                            pass
+                        
+                        # # Add fit quality info if available
+                        # if 'snr' in fit_params[roi_name] and 'rel_errors' in fit_params[roi_name] and len(fit_params[roi_name]['rel_errors']) > 1:
+                        #     # Better text formatting and styling
+                        #     # text_color = '#005500'  # Darker green for better contrast
+                        #     text_color = f'C{i_roi}'
+                        #     box_props = dict(
+                        #         boxstyle='round,pad=0.5',
+                        #         facecolor='#f8f8f8',  # Light gray background
+                        #         alpha=0.9,
+                        #         edgecolor='#cccccc',  # Light gray border
+                        #         linewidth=1
+                        #     )
+                            
+                        #     # Format the text in a more organized way
+                        #     fit_info = (
+                        #         f"Fit Metrics for ROI {roi_name}:\n"
+                        #         f"SNR: {fit_params[roi_name]['snr']:.3E}\n"
+                        #         f"Center: {fit_params[roi_name]['x0']:.4f} ± {fit_params[roi_name]['x0']*fit_params[roi_name]['rel_errors'][1]:.4f}\n"
+                        #         f"Rel. Error: {fit_params[roi_name]['rel_errors'][1]:.2%}\n\n" 
+                        #     )
+                            
+                        #     ax.text(1.05, 0.95, fit_info, 
+                        #             horizontalalignment='left',
+                        #             verticalalignment='top',
+                        #             transform=plt.gca().transAxes, 
+                        #             color=text_color,
+                        #             fontsize=9,
+                        #             family='monospace',
+                        #             bbox=box_props)
                 
-                # Set plot labels and title
-                plt.xlabel(param_name)
-                plt.ylabel('Intensity')
-                plt.title(f'Scan Results: Intensity vs {param_name}')
-                plt.grid(True, alpha=0.3)
-                plt.legend()
                 
                 # Save to file if requested
                 if 'save_path' in method_kwargs:

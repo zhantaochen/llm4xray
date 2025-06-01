@@ -31,6 +31,7 @@ class XrayExperimentSPEC:
             beam_params: dict=None, 
             diffractometer_params: dict=None, 
             sample_params: dict=None,
+            roi_params: dict=None
     ):
         self._default_beam_params = {
             'energy': 1.0, # keV
@@ -52,6 +53,13 @@ class XrayExperimentSPEC:
             'size': (1.0, 1.0, 1.0), # mm
         }
         
+        self._default_roi_params = {
+            'center_roi': {
+                'x_range': (128 // 4, 128 - 128 // 4), # x_min, x_max
+                'z_range': (128 // 4, 128 - 128 // 4), # z_min, z_max
+            }
+        }
+        
         self.beam_params = self._default_beam_params.copy()
         if beam_params is not None:
             self.beam_params.update(beam_params)
@@ -63,6 +71,10 @@ class XrayExperimentSPEC:
         self.sample_params = self._default_sample_params.copy()
         if sample_params is not None:
             self.sample_params.update(sample_params)
+            
+        self.roi_params = self._default_roi_params.copy()
+        if roi_params is not None:
+            self.roi_params.update(roi_params)
             
         self.setup()
     
@@ -88,6 +100,16 @@ class XrayExperimentSPEC:
             orientation=self.sample_params['orientation'],
             size=self.sample_params['size'],
         )
+        
+    def _setup_roi(self):
+        self.rois = {}
+        for name, params in self.roi_params.items():
+            self.rois[name] = ROI(
+                detector_size=(self.diffractometer_params['npix_x'], self.diffractometer_params['npix_z']),
+                x_range=params.get('x_range', None),
+                z_range=params.get('z_range', None),
+                name=name,
+            )
     
     def _reset_ubcalc(self):
         # set up the ubcalculator from scratch
@@ -110,10 +132,7 @@ class XrayExperimentSPEC:
         self._xrd_calc = TorchXRDCalculator(
             structure=self.sample.true_structure, wavelength=self.beam.wavelength,
         )
-        self.roi = ROI(
-            x_max=self.diffractometer_params['npix_x']-1,
-            z_max=self.diffractometer_params['npix_z']-1,
-        )
+        self._setup_roi()
         self._clear_constraints()
         self._reset_ubcalc()
         self._existing_reflections = []
@@ -362,10 +381,6 @@ class XrayExperimentSPEC:
     def print_ubcalc_info(self):
         return self.ubcalc.__str__()
 
-    def set_roi(self, **kwargs):
-        self.roi.update(**kwargs)
-        return self.roi.get_current_roi()
-
     def _mv(self, **kwargs):
         self.diffractometer.update_diff_status(**kwargs)
         return self.diffractometer.get_current_diffractometer_status()
@@ -418,7 +433,7 @@ class XrayExperimentSPEC:
     def _get_virtual_angles(self,):
         return self.hklcalc.get_virtual_angles(self.motor_pos)
     
-    def dscan(self, motor, start, finish, intervals=20, time=1.0, plot=True, save_path=None, fit=None):
+    def dscan(self, motor, start, finish, intervals=20, time=1.0, fit=None, roi_name=None):
         """
         Perform a scan on the specified parameter.
         
@@ -438,41 +453,39 @@ class XrayExperimentSPEC:
         last_scan = None    # Also initialize last_scan to be safe
         try:
             scan_params = np.linspace(float(start), float(finish), int(intervals)).astype('float').tolist()
-            scan_results = []
             
+            if roi_name is None:
+                roi_name = list(self.rois.keys())[0]
+            _roi = self.rois[roi_name]
+            scan_results = {roi_name: []}
+            original_param_value = getattr(self.diffractometer.diff_status, motor)
             for param_value in scan_params:
                 self._mv(**{motor: param_value})
                 image = self._get_detector_image(exposure_time=time).get_image()
-                intensity = float(image[self.roi.roi_x_min:self.roi.roi_x_max, self.roi.roi_z_min:self.roi.roi_z_max].sum())
-                scan_results.append(intensity)
-            
+                scan_results[roi_name].append(float(image[_roi.roi_x_min:_roi.roi_x_max, 
+                                                          _roi.roi_z_min:_roi.roi_z_max].sum()))
+            self._mv(**{motor: original_param_value})  # Reset the motor to its original position
             # Store scan results
             last_scan = {
                 'param_name': motor,
                 'scan_params': scan_params,
                 'scan_results': scan_results,
             }
+            message = f"Scan completed successfully. {len(scan_params)} points scanned."
 
             if fit is not None:
-                curve_fitter = FitUtils(min_snr=2.0)
-                fit_params = curve_fitter.fit_curve(x=scan_params, y=scan_results, curve_type=fit)
-                last_scan['fit_params'] = fit_params
+                last_scan['fit_params'] = {}
                 last_scan['fit_type'] = fit
-            
+                curve_fitter = FitUtils(min_snr=2.0)
+                for roi_name, intensity_value in scan_results.items():
+                    _fit_params = curve_fitter.fit_curve(x=scan_params, 
+                                                         y=intensity_value, 
+                                                         curve_type=fit)
+                    last_scan['fit_params'][roi_name] = _fit_params
+                    message += f"\nFit parameters for {roi_name}: {_fit_params}"
+                    
             # Store the scan results in the object for later use
             self.last_scan = last_scan
-            message = f"Scan completed successfully. {len(scan_results)} points scanned."
-            # # Generate plot if requested
-            # if plot:
-            #     plot_result = self.plot_last_scan(last_scan=last_scan, save_path=save_path)
-            #     if plot_result["success"]:
-            #         output["image"] = plot_result["image"]
-            #         del plot_result["image"]
-            #     else:
-            #         message += f"Plotting error: {plot_result['error']}"
-            # else:
-            #     message += "Plotting skipped."
-            #     plot_result = None
 
             success = True
         except Exception as e:

@@ -104,8 +104,13 @@ class XrayExperiment:
             structure=self.sample.structure, wavelength=self.beam.wavelength,
         )
         self.roi = ROI(
-            x_max=self.diffractometer_params['npix_x']-1,
-            z_max=self.diffractometer_params['npix_z']-1,
+            detector_size=[self.diffractometer_params['npix_x']-1, 
+                           self.diffractometer_params['npix_z']-1],
+            x_range=[self.diffractometer_params['npix_x']//4,
+                     self.diffractometer_params['npix_x'] - self.diffractometer_params['npix_x']//4],
+            z_range=[self.diffractometer_params['npix_z']//4,
+                     self.diffractometer_params['npix_z'] - self.diffractometer_params['npix_z']//4],
+            name=None,  # Name can be set later if needed
         )
         self._reset_ubcalc()
         self._existing_reflections = []
