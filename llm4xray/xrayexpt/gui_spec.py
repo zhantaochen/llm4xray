@@ -151,10 +151,10 @@ class DiffractometerGUI(param.Parameterized):
             eta=self.eta,
             mu=self.mu
         )
-        self.experiment.roi.roi_x_min = self.roi_x_min
-        self.experiment.roi.roi_x_max = self.roi_x_max
-        self.experiment.roi.roi_z_min = self.roi_z_min
-        self.experiment.roi.roi_z_max = self.roi_z_max
+        self.experiment.rois['center_roi'].roi_x_min = self.roi_x_min
+        self.experiment.rois['center_roi'].roi_x_max = self.roi_x_max
+        self.experiment.rois['center_roi'].roi_z_min = self.roi_z_min
+        self.experiment.rois['center_roi'].roi_z_max = self.roi_z_max
 
     
     @param.depends('update_button', watch=True)
