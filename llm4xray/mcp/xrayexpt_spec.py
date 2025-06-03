@@ -15,7 +15,7 @@ from omegaconf import OmegaConf
 
 # Get the absolute path of this file and its parent.parent directory
 current_file_path = Path(__file__).resolve()
-default_config_path = os.path.join(current_file_path.parent.parent.parent, 'config/17_2_config.yaml')
+default_config_path = os.path.join(current_file_path.parent.parent.parent, 'config/17_2_config_multigrain.yaml')
 
 def create_experiment(config_path=None):
     """Create an X-ray experiment instance.

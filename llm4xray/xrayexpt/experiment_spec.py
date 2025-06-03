@@ -7,7 +7,7 @@ from pymatgen.core.lattice import Lattice
 from llm4xray.xrayexpt.beam import Beam
 from llm4xray.xrayexpt.diffractometer import Diffractometer
 from llm4xray.xrayexpt.sample import Sample
-from llm4xray.xrayexpt.xrd import TorchXRDCalculator
+from llm4xray.xrayexpt.xrd import TorchXRDCalculator, CompositeXRDCalculator
 from llm4xray.xrayexpt.image import DetectorImage
 from llm4xray.xrayexpt.roi import ROI
 from llm4xray.xrayexpt.helpers import df_to_llm_friendly_format, compose_structure_info
@@ -99,6 +99,7 @@ class XrayExperimentSPEC:
             true_structure=self.sample_params['true_structure'],
             orientation=self.sample_params['orientation'],
             size=self.sample_params['size'],
+            multi_grain=self.sample_params.get('multi_grain', None)
         )
         
     def _setup_roi(self):
@@ -129,22 +130,43 @@ class XrayExperimentSPEC:
         self._setup_beam()
         self._setup_sample()
         self._setup_diffractometer()
-        self._xrd_calc = TorchXRDCalculator(
-            structure=self.sample.true_structure, wavelength=self.beam.wavelength,
-        )
+        # self._xrd_calc = TorchXRDCalculator(
+        #     structure=self.sample.true_structure, wavelength=self.beam.wavelength,
+        # )
+        self._reset_xrd_calc()
         self._setup_roi()
         self._clear_constraints()
         self._reset_ubcalc()
         self._existing_reflections = []
-
+    
+    def _reset_xrd_calc(self):
+        """
+        Reset the XRD calculator with the current sample structure.
+        """
+        _xrd_calc = TorchXRDCalculator(
+                structure=self.sample.true_structure, wavelength=self.beam.wavelength,
+                q_sigma=self.sample_params.get('q_sigma', 0.02),
+                anisotropy_factors=self.sample_params.get('anisotropy_factors', None),
+                weight=1.0
+            )
+        self._xrd_calc = _xrd_calc
+        if self.sample.multi_grain is not None:
+            for grain_id, grain_struct in self.sample.multi_grain_structures.items():
+                self._xrd_calc += TorchXRDCalculator(
+                    structure=grain_struct, wavelength=self.beam.wavelength,
+                    q_sigma=self.sample_params['multi_grain'].get(grain_id, {}).get('q_sigma', 0.02),
+                    anisotropy_factors=self.sample_params['multi_grain'].get(grain_id, {}).get('anisotropy_factors', None),
+                    weight=self.sample_params['multi_grain'].get(grain_id, {}).get('weight', 1.0)
+                )
+    
     @property
     def xrd_calc(self):
         """
         Returns the XRD calculator for the sample structure.
         """
-        return TorchXRDCalculator(
-            structure=self.sample.structure, wavelength=self.beam.wavelength,
-        )
+        if not hasattr(self, '_xrd_calc'):
+            self._reset_xrd_calc()
+        return self._xrd_calc
     
     @property
     def motor_pos(self,):
@@ -387,9 +409,7 @@ class XrayExperimentSPEC:
 
     def _get_detector_image(self, exposure_time: float=1.0):
         q_vectors_sample = self.diffractometer.cur_q_vectors_sample
-        intensity = self._xrd_calc(
-            q_vectors_sample, q_sigma=0.1
-        )
+        intensity = self._xrd_calc(q_vectors_sample)
         image = DetectorImage(
             intensity=intensity.detach().cpu().numpy(),
             q_vectors=q_vectors_sample.detach().cpu().numpy(),
@@ -408,9 +428,7 @@ class XrayExperimentSPEC:
             image (ndarray): the measured image
         """
         q_vectors_sample = self.diffractometer.cur_q_vectors_sample
-        intensity = self._xrd_calc(
-            q_vectors_sample, q_sigma=0.1
-        )
+        intensity = self._xrd_calc(q_vectors_sample)
         image = DetectorImage(
             intensity=intensity.detach().cpu().numpy(),
             q_vectors=q_vectors_sample.detach().cpu().numpy(),

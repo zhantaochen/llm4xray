@@ -25,6 +25,35 @@ print("Absolute parent path:", absolute_parent)
 
 dummy_structure = Structure.from_file(os.path.join(absolute_parent, "assets", "mp-19807.cif"))
 
+def rotate_structure(structure, rotation_matrix):
+    """
+    Create a rotated copy of a pymatgen Structure.
+    
+    Args:
+        structure: pymatgen Structure object
+        rotation_matrix: 3x3 numpy array representing the rotation
+    
+    Returns:
+        rotated_structure: new Structure with rotated lattice
+    """
+    # Get the original lattice matrix (3x3, each row is a lattice vector)
+    original_lattice_matrix = structure.lattice.matrix
+    
+    # Apply rotation: new_lattice = R @ original_lattice^T, then transpose back
+    # This rotates each lattice vector
+    rotated_lattice_matrix = (rotation_matrix @ original_lattice_matrix.T).T
+    
+    # Create new structure with rotated lattice
+    # The atomic positions remain the same in fractional coordinates
+    rotated_structure = Structure(
+        lattice=rotated_lattice_matrix,
+        species=structure.species,
+        coords=structure.frac_coords,  # Keep fractional coordinates the same
+        coords_are_cartesian=False
+    )
+    
+    return rotated_structure
+
 def process_angles(orientation_config):
     angles = []
     for angle in orientation_config['angles']:
@@ -89,6 +118,7 @@ class Sample:
         true_structure: Structure = None,
         orientation: dict = None,
         size: tuple = None,
+        multi_grain: dict = None,
     ):
         if structure is None:
             structure = dummy_structure
@@ -136,6 +166,25 @@ class Sample:
         self.size = size
         
         self.volume = np.prod(self.size)
+        
+        if multi_grain is None:
+            self.multi_grain = None
+        else:
+            self.multi_grain = multi_grain
+            self.multi_grain_orientations = {}
+            self.multi_grain_structures = {}
+            for grain_id, grain in multi_grain.items():
+                angles_deg = process_angles(grain['orientation'])
+                self.multi_grain_orientations[grain_id] = scipy.spatial.transform.Rotation.from_euler(
+                    grain['orientation']['convention'], 
+                    np.deg2rad(angles_deg)
+                ).as_matrix()
+                _structure = self.true_structure.copy()
+                self.multi_grain_structures[grain_id] = rotate_structure(
+                    _structure, 
+                    self.multi_grain_orientations[grain_id]
+                )
+                
         
     def __repr__(self, return_true=False):
         if return_true:

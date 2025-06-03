@@ -305,10 +305,11 @@ class XRDCalculator(AbstractDiffractionPatternCalculator):
 import torch
 
 class TorchXRDCalculator(torch.nn.Module):
-    def __init__(self, structure, wavelength="CuKa", symprec: float = 0, debye_waller_factors=None):
+    def __init__(self, structure, wavelength="CuKa", symprec: float = 0, debye_waller_factors=None, weight=1.0, q_sigma=0.2, anisotropy_factors=None):
         super().__init__()
         self.xrd_calculator = XRDCalculator(wavelength, symprec, debye_waller_factors)
         self.structure = structure
+        self.weight = weight  # Add weight parameter for multi-grain effects
         
         self.xrd_peaks, _q_hkl_flat, _q_intensities_flat = \
             self.xrd_calculator.get_flattened_hkls_and_intensities(self.structure)
@@ -318,11 +319,63 @@ class TorchXRDCalculator(torch.nn.Module):
 
         self.wavelength = self.xrd_calculator.wavelength
         self.ewald_sphere_radius = 1 / self.wavelength
+        
+        self.q_sigma = q_sigma  # Standard deviation for Gaussian peak broadening
+        self.anisotropy_factors = anisotropy_factors  # Optional anisotropy factors for scaling
 
-    def forward(self, q_points, q_sigma=0.25):
+    def forward(self, q_points, q_sigma=None, anisotropy_factors=None):
         shape = q_points.shape[:-1]
         q_points = q_points.view(-1, 3)
-        pdist = (q_points.unsqueeze(1) - self.q_hkl_flat.unsqueeze(0)).norm(dim=-1)
-        output_intensity = (torch.exp(- pdist / (2 * q_sigma ** 2)) * self.q_intensities_flat.unsqueeze(0)).sum(dim=-1)
-        output_intensity = output_intensity.reshape(shape)
+        
+        diff_vectors = q_points.unsqueeze(1) - self.q_hkl_flat.unsqueeze(0)
+        
+        if q_sigma is None:
+            q_sigma = self.q_sigma
+        if anisotropy_factors is None:
+            anisotropy_factors = self.anisotropy_factors
+        print(self.weight, q_sigma, anisotropy_factors)
+        if anisotropy_factors is not None:
+            # anisotropy_factors should be [3] tensor with scaling for [qx, qy, qz]
+            # Scale each component differently
+            if not isinstance(anisotropy_factors, torch.Tensor):
+                anisotropy_factors = torch.tensor(anisotropy_factors, dtype=torch.float32).to(diff_vectors)
+            
+            scaled_diff = diff_vectors / anisotropy_factors.unsqueeze(0).unsqueeze(0)
+            pdist_sq = (scaled_diff**2).sum(dim=-1)
+            output_intensity = (torch.exp(-pdist_sq / (2 * q_sigma**2)) * self.q_intensities_flat.unsqueeze(0)).sum(dim=-1)
+        else:
+            # Isotropic case
+            pdist = diff_vectors.norm(dim=-1)
+            output_intensity = (torch.exp(-pdist**2 / (2 * q_sigma**2)) * self.q_intensities_flat.unsqueeze(0)).sum(dim=-1)
+        
+        output_intensity = output_intensity.reshape(shape) * self.weight
         return output_intensity
+    
+    def __add__(self, other):
+        """Add two XRD calculators to create a composite multi-grain calculator."""
+        if not isinstance(other, TorchXRDCalculator):
+            raise TypeError("Can only add TorchXRDCalculator instances")
+        
+        return CompositeXRDCalculator([self, other])
+
+class CompositeXRDCalculator(torch.nn.Module):
+    """A composite calculator that sums multiple XRD calculators."""
+    
+    def __init__(self, calculators):
+        super().__init__()
+        self.calculators = torch.nn.ModuleList(calculators)
+    
+    def forward(self, q_points):
+        total_intensity = 0
+        for calc in self.calculators:
+            total_intensity = total_intensity + calc(q_points)
+        return total_intensity
+    
+    def __add__(self, other):
+        """Allow further addition of calculators."""
+        if isinstance(other, TorchXRDCalculator):
+            return CompositeXRDCalculator(list(self.calculators) + [other])
+        elif isinstance(other, CompositeXRDCalculator):
+            return CompositeXRDCalculator(list(self.calculators) + list(other.calculators))
+        else:
+            raise TypeError("Can only add XRD calculator instances")

@@ -1,0 +1,67 @@
+name: demo_expt_Co3Sn2S2
+
+beam:
+  energy: 7.5 # keV
+  flux: 1e9
+  size: 0.2 # mm of FWHM
+
+sample:
+  structure: ${oc.env:PROJECT_ROOT}/mp-19807.cif
+  true_structure: ${oc.env:PROJECT_ROOT}/_mp-19807.cif
+  orientation: 
+    angles: [-111., 0., 0.]
+    convention: 'ZYX'
+  size: [1.5, 1.5, 0.05] # mm of FWHM
+  q_sigma: 0.025
+  anisotropy_factors: [1.0, 1.5, 0.75]
+  multi_grain:
+    grain_1:
+      orientation:
+        angles: [3.75, 0., 0.]
+        convention: 'ZYX'
+      weight: 0.15 # relative contribution weight of this grain
+      q_sigma: 0.025
+      anisotropy_factors: [1.2, 0.8, 1.7]
+
+diffractometer:
+  npix_x: 128
+  npix_z: 128
+  size_x: 100
+  size_z: 100
+  distance: 400
+  n_phi: [0, 0, 1]
+
+  # initial orientation of the sample
+  phi: 0.0
+  chi: 90.0
+  eta: 0.0
+  mu: 0.0
+  # initial orientation of the detector
+  delta: 0.0
+  nu: 0.0
+
+  phi_range: [-0.1, 0.1]
+
+  # beam stop
+  beam_stop_radius: 3.0 # mm
+  beam_stop_distance: 360 # mm
+
+  # misalignment
+  # direct beam nomalization is always the first step
+  delta_sigma: 0.15 # degrees, extreme case 0.16 due to lattice parameter changes, can even be smaller
+  nu_sigma:    0.15 # degrees
+  phi_sigma: 1.5 # degrees
+  eta_sigma: 1.5 # degrees
+  chi_sigma: 2.5 # degrees
+  mu_sigma:  2.5 # degrees
+
+roi:
+  center_roi:
+    x_range: [32, 96]
+    z_range: [32, 96]
+  horizontal_roi:
+    x_range: [0, 128]
+    z_range: [54, 74]
+  vertical_roi:
+    x_range: [54, 74]
+    z_range: [0, 128]
