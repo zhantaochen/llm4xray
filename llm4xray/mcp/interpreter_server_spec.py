@@ -25,6 +25,8 @@ from starlette.routing import Route, Mount
 from mcp.server.sse import SseServerTransport
 import uvicorn
 
+from llm4xray.mcp.log_helpers import read_log_lines
+
 # Add the directory containing xrayexpt_spec.py to the Python path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
@@ -71,6 +73,71 @@ def get_module_functions(module):
             if inspect.isfunction(obj) and not name.startswith('_'):
                 functions[name] = obj
     return functions
+
+@mcp.tool()
+def read_log(
+    log_file_path: Optional[str] = None, 
+    lines: int = 10, 
+    ctx: Context = None
+) -> dict:
+    """
+    Read the last N lines from a log file in a safe, read-only manner.
+    
+    Args:
+        log_file_path (str, optional): Path to the log file. If not provided, 
+                                     uses LOG_FILE_PATH environment variable
+        lines (int): Number of lines to read from the end of the file (default: 10)
+        ctx (Context): MCP tool context
+    
+    Returns:
+        dict: Dictionary containing the log lines and metadata
+    """
+    
+    # Determine the log file path
+    if log_file_path is None:
+        log_file_path = os.environ.get('LOG_FILE_PATH')
+        if log_file_path is None:
+            raise ValueError(
+                "No log file path provided and LOG_FILE_PATH environment variable is not set"
+            )
+    
+    # Validate that the file exists
+    if not os.path.exists(log_file_path):
+        raise FileNotFoundError(f"Log file not found: {log_file_path}")
+    
+    # Validate lines parameter
+    if not isinstance(lines, int) or lines <= 0:
+        raise ValueError("Lines parameter must be a positive integer")
+    
+    try:
+        # Read the log lines
+        log_lines = read_log_lines(log_file_path, lines)
+        
+        # Get file metadata
+        file_stat = os.stat(log_file_path)
+        file_size = file_stat.st_size
+        last_modified = file_stat.st_mtime
+        
+        return {
+            "status": "success",
+            "file_path": log_file_path,
+            "lines_requested": lines,
+            "lines_returned": len(log_lines),
+            "log_lines": log_lines,
+            "file_size_bytes": file_size,
+            "last_modified_timestamp": last_modified,
+            "message": f"Successfully read {len(log_lines)} lines from {log_file_path}"
+        }
+        
+    except Exception as e:
+        return {
+            "status": "error",
+            "file_path": log_file_path,
+            "lines_requested": lines,
+            "error": str(e),
+            "error_type": type(e).__name__,
+            "message": f"Failed to read log file: {str(e)}"
+        }
 
 @mcp.tool()
 def load_env(env_file: str, ctx: Context = None) -> dict:
