@@ -14,14 +14,14 @@ sample:
   size: [1.5, 1.5, 0.05] # mm of FWHM
   q_sigma: 0.025
   anisotropy_factors: [1.0, 1.5, 0.75]
-  # multi_grain:
-  #   grain_1:
-  #     orientation:
-  #       angles: [3.75, 0., 0.]
-  #       convention: 'ZYX'
-  #     weight: 0.15 # relative contribution weight of this grain
-  #     q_sigma: 0.025
-  #     anisotropy_factors: [1.2, 0.8, 1.7]
+  multi_grain:
+    grain_1:
+      orientation:
+        angles: [3.75, 0., 0.]
+        convention: 'ZYX'
+      weight: 0.15 # relative contribution weight of this grain
+      q_sigma: 0.025
+      anisotropy_factors: [1.2, 0.8, 1.7]
 
 diffractometer:
   npix_x: 128
@@ -47,6 +47,14 @@ diffractometer:
   beam_stop_distance: 360 # mm
 
   # misalignment
+  # direct beam nomalization is always the first step
+  delta_sigma: 0.15 # degrees, extreme case 0.16 due to lattice parameter changes, can even be smaller
+  nu_sigma:    0.15 # degrees
+  phi_sigma: 0.15 # degrees
+  eta_sigma: 0.15 # degrees
+  chi_sigma: 0.15 # degrees
+  mu_sigma:  0.15 # degrees  
+
   # direct beam nomalization is always the first step
   # delta_sigma: 0.15 # degrees, extreme case 0.16 due to lattice parameter changes, can even be smaller
   # nu_sigma:    0.15 # degrees

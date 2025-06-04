@@ -449,9 +449,16 @@ Available options are listed below:
         - Use the `ca` method to calculate angles for peaks not parallel to either reference:
             - Typically you want to set `chi` at where you optimized for the non-specular peak, i.e., the (H,0,L) or the (0,K,L) you found in step 2.
             - Do not pick any solutions with `eta`<0 or `mu`<0, as the beam is scattered into the sample and you will not see anything
-            - **⚠️ IMPORTANT: If the calculated positions for a peak do not satisfy the `eta`/`mu` constraint or violate motor limitation, try its equivalent peaks; you can find the equivalent peak information in the table you obtained from `expt.get_sample_information()`⚠️**
+            - **⚠️ IMPORTANT: If the calculated positions for a peak do not satisfy the `eta`/`mu` constraint or violate motor limitation, systematically try ALL its equivalent peaks before moving to a different reflection family. You can find the equivalent peak information in the table you obtained from `expt.get_sample_information()`⚠️**
+                - **Systematic approach**: For example, if (1, 0, 2) of a hexagonal lattice shows negative `eta`, try each equivalent peaks: (0, 1, 2), (0, -1, 2), (-1, 1, 2), (-1, 0, 2), (1, -1, 2), etc. (assuming these are equivalent; again, refer to the sample information you obtained)
+                - **⚠️ Only move to a completely different reflection family after exhausting all equivalent peaks of your chosen verification reflection⚠️**
+                - **Document which equivalent peaks you tested and their accessibility**: This helps track the systematic verification process.
+            - Make sure you do not miss motor angles and have set all angles based on the calculation; you can also use `ubr [H] [K] [L]` to directly go to calculated motor positions.
         - Verify you can locate these predicted peaks.
-        - If unsuccessful, re-evaluate and redefine your reference reflections.
+        - If you could not find verification peaks based on the UB matrix, it might suggest that the UB matrix at hand is not accurate. You should consider the following factors:
+            - Lattice constant optimization.
+            - Correctness of the reference reflection, especially the non-specular one; the one you believed to be (H1, K1, L1) might actually be (H2, K2, L2) with very similar two theta
+            - Try to find another non-specular peak (best a peak with relatively isolated/unique two theta) as your second reference reflection
 
 2. **Fine Tuning the Alignment**:
     - While any combination of the six angles can be adjusted (within instrument limits), focus primarily on `chi`, `eta`/`mu`, and `delta`/`nu` for vertical/horizontal geometry.
@@ -463,6 +470,8 @@ Available options are listed below:
         - **Horizontal geometry**: `mu` → `chi` → `nu` → [at least 1 and optional more `mu`, `nu`, and `chi` cycles] → `mu`
     - Consider different resolutions of scanning for different angles:
         - Finest: `eta`, `mu`, need fine resolution typically at the order of ±0.1°
+            - Careful! The intensity versus `eta` or `mu` might be very focused, large steps could make you miss the peak.
+            - Careful! Too wide `eta` or `mu` scan might mislead you to other peaks.
         - Intermediate: `chi`, resolution of ±1° would be enough
         - `delta` and `nu` could follow the `chi`'s standard (±1°) or could even be less finer as long as the peak is properly centered.
 
