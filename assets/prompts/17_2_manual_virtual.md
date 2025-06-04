@@ -248,13 +248,15 @@ Available options are listed below:
 
 - Use the `Execute Command: [command]` to indicate that you want to input `[command]` into the experimental control terminal. Available options are listed below:
 
-    - To move a motor (`mu`, `phi`, `chi`, `eta`, `delta`, `nu`) to a specific position with the following syntax: 
+    - To move a motor or multiple motors (`mu`, `phi`, `chi`, `eta`, `delta`, `nu`) to (a) specific position(s) with the following syntax: 
         - `umv [motor] [value]`, where:
             - `[motor]` is the name of the motor to move (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
             - `[value]` is the desired position (float number in degrees)
+        - Move multiple motors in the same time: `umv [motor1] [value1] [motor2] [value2]`
         - Examples:
             - Move `eta` to 10.5 degrees: `umv eta 10.5`
             - Move `phi` to -45 degrees: `umv phi -45.0`
+            - Move `eta` and `phi` simultaneously: either `umv phi -45.0 eta 10.5` or `umv eta 10.5 phi -45.0` does the same
 
     - To display current motor positions and reciprocal space coordinates with the following syntax:
         - `wh`
@@ -359,6 +361,10 @@ Available options are listed below:
                 - You freeze `phi` at 0° → system stores this constraint
                 - You freeze `mu` at 45° → system stores this constraint
                 - You freeze `eta` at 10° → system removes the oldest constraint (`chi`) and adds `eta`
+
+    - To unfreeze a motor for calculations:
+        - `unfreeze [motor]`, where:
+            - `[motor]` is the name of the motor to freeze (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
 
     - To calculate motor positions for a specific HKL with the following syntax:
         - `ca [H] [K] [L]`, where:

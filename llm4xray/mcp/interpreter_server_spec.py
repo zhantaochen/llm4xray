@@ -546,11 +546,12 @@ def execute_command(command: str, object_name: str, session_id: str = None, ctx:
             # List available commands
             help_text = """
 Available commands:
-- umv [motor] [pos]: Move a motor to the specified position
+- umv [motor1] [pos1] [motor2] [pos2] ...: Move (a) motor(s) to the specified position(s)
 - dscan [motor] [start] [finish] [intervals] [time]: Perform a scan
 - pstart [time] [save;optional] [colormap;optional]: Collect detector image with specified exposure time
 - ca [H] [K] [L]: Calculate motor positions for specified HKL
 - freeze [motor] [angle]: Freeze a motor value for motor position calculation
+- unfreeze [motor]: Unfreeze a motor for motor position calculation
 - setlat [a] [b] [c] [alpha] [beta] [gamma]: Set lattice parameters
 - or0 [H] [K] [L]: Set current position as primary orientation reflection
 - or1 [H] [K] [L]: Set current position as secondary orientation reflection
@@ -574,17 +575,24 @@ Example usage:
         method_kwargs = {}
         
         # Parse command-specific arguments
-        if cmd == "umv" or cmd == "umvr":
-            if len(args) != 2:
-                return f"Usage: {cmd} [motor] [pos]"
+        if cmd == "umv":
+            if len(args) < 2 or len(args) % 2 != 0:
+                return f"Usage: {cmd} [motor1] [pos1] [motor2] [pos2] ..."
             
-            motor = args[0]
-            try:
-                pos = float(args[1])
-            except ValueError:
-                return f"Error: Motor position must be a number, got '{args[1]}'"
+            motor_positions = {}
             
-            method_args = [motor, pos]
+            # Process args in pairs (motor, position)
+            for i in range(0, len(args), 2):
+                motor = args[i]
+                
+                try:
+                    pos = float(args[i+1])
+                except ValueError:
+                    return f"Error: Motor position must be a number, got '{args[i+1]}'"
+                
+                motor_positions[motor] = pos
+            
+            method_kwargs = motor_positions
             
         elif cmd == "pstart":
             # Default parameters
@@ -706,6 +714,14 @@ Example usage:
                 return f"Error: Angle must be a number, got '{args[1]}'"
             
             method_args = [motor, angle]
+            
+        elif cmd == "unfreeze":
+            if len(args) != 1:
+                return f"Usage: unfreeze [motor]"
+            
+            motor = args[0]
+            
+            method_args = [motor]
             
         elif cmd == "setlat":
             if len(args) != 6:

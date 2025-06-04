@@ -815,8 +815,32 @@ class XrayExperimentSPEC:
             "message": message,
         }
         return output
+
+    def unfreeze(self, motor):
+        """
+        Unfreeze the specified motor to the given value.
+        
+        Args:
+            motor (str): the name of the motor to freeze
+
+        Returns:
+            dict: A dictionary containing self, success status, and message
+        """
+        try:
+            self.remove_constraint(motor)
+            message = f"Motor {motor} unfrozen"
+            success = True
+        except Exception as e:
+            message = f"Error unfreezing motor {motor}: {str(e)}"
+            success = False
+        output = {
+            # "object": self,            # The updated experiment object
+            "success": success,     # Whether the operation was successful 
+            "message": message,
+        }
+        return output
     
-    def umv(self, motor, value):
+    def umv(self, **kwargs):
         """
         Move the specified motor to the given value.
         
@@ -828,10 +852,10 @@ class XrayExperimentSPEC:
             dict: A dictionary containing self, success status, and message
         """
         try:
-            message = self._mv(**{motor: float(value)})
+            message = self._mv(**kwargs)
             success = True
         except Exception as e:
-            message = f"Error moving motor {motor} to {value}: {str(e)}"
+            message = f"Error moving motors: {str(e)}"
             success = False
         
         output = {
