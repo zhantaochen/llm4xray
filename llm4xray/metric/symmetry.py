@@ -5,7 +5,8 @@ from pymatgen.core.structure import Structure
 try:
     from posym import PointGroup
 except ImportError:
-    raise ImportError("posym is not installed. Please install it to use symmetry functions.")
+    # raise ImportError("posym is not installed. Please install it to use symmetry functions.")
+    print("posym is not installed. Please install it to use symmetry functions.")
 
 def get_symmetry_operations(structure: Structure, proper: bool=True) -> np.ndarray:
     """
