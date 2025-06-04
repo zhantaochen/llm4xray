@@ -12,7 +12,6 @@ panel==1.7.1
 param==2.2.0
 Pillow==11.2.1
 plotly==6.0.1
-posym==1.2.3
 protobuf==6.31.1
 pymatgen==2025.3.10
 pyperclip==1.9.0

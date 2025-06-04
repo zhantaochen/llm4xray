@@ -14,14 +14,14 @@ sample:
   size: [1.5, 1.5, 0.05] # mm of FWHM
   q_sigma: 0.025
   anisotropy_factors: [1.0, 1.5, 0.75]
-  multi_grain:
-    grain_1:
-      orientation:
-        angles: [3.75, 0., 0.]
-        convention: 'ZYX'
-      weight: 0.15 # relative contribution weight of this grain
-      q_sigma: 0.025
-      anisotropy_factors: [1.2, 0.8, 1.7]
+  # multi_grain:
+  #   grain_1:
+  #     orientation:
+  #       angles: [3.75, 0., 0.]
+  #       convention: 'ZYX'
+  #     weight: 0.15 # relative contribution weight of this grain
+  #     q_sigma: 0.025
+  #     anisotropy_factors: [1.2, 0.8, 1.7]
 
 diffractometer:
   npix_x: 128
@@ -61,7 +61,7 @@ roi:
     z_range: [32, 96]
   horizontal_roi:
     x_range: [0, 128]
-    z_range: [54, 74]
+    z_range: [56, 72]
   vertical_roi:
-    x_range: [54, 74]
+    x_range: [56, 72]
     z_range: [0, 128]

@@ -816,7 +816,7 @@ class XrayExperimentSPEC:
         }
         return output
     
-    def mv(self, motor, value):
+    def umv(self, motor, value):
         """
         Move the specified motor to the given value.
         
@@ -1026,8 +1026,8 @@ class XrayExperimentSPEC:
                         # Only update meaningful motors (e.g., skip non-physical values)
                         if isinstance(value, (int, float)) and not isinstance(value, bool):
                             result["details"]["motor_positions"][motor] = value
-                            # Use existing mv method to actually move the motor
-                            self.mv(motor, value)
+                            # Use existing umv method to actually move the motor
+                            self.umv(motor, value)
                     
                     # Include pseudo angles in the result
                     if pseudo_angles:

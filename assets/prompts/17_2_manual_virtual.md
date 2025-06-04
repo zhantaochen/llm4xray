@@ -249,12 +249,12 @@ Available options are listed below:
 - Use the `Execute Command: [command]` to indicate that you want to input `[command]` into the experimental control terminal. Available options are listed below:
 
     - To move a motor (`mu`, `phi`, `chi`, `eta`, `delta`, `nu`) to a specific position with the following syntax: 
-        - `mv [motor] [value]`, where:
+        - `umv [motor] [value]`, where:
             - `[motor]` is the name of the motor to move (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
             - `[value]` is the desired position (float number in degrees)
         - Examples:
-            - Move `eta` to 10.5 degrees: `mv eta 10.5`
-            - Move `phi` to -45 degrees: `mv phi -45.0`
+            - Move `eta` to 10.5 degrees: `umv eta 10.5`
+            - Move `phi` to -45 degrees: `umv phi -45.0`
 
     - To display current motor positions and reciprocal space coordinates with the following syntax:
         - `wh`
@@ -308,6 +308,7 @@ Available options are listed below:
                 - `center_roi` is a broad square ROI centering in the detector image and covers from 25% to 75% over both axes
                 - `vertical_roi` is a rectangular ROI centering in the detector image and has its longer side aligned vertically, which is useful to capture whether the peak is horizontally centered within the detector
                 - `horizontal_roi` is a rectangular ROI centering in the detector image and has its longer side aligned horizontally, which is useful to capture whether the peak is vertically centered within the detector
+            - **⚠️ IMPORTANT: If you do not see the ENTIRE peak, redo the scan with a wider range ⚠️**
         - Examples:
             - Scan `phi` from -1° to 1° with 20 intervals and 0.5 second exposure per point:
             `dscan phi -1 1 20 0.5`
@@ -395,6 +396,88 @@ Available options are listed below:
 - **Horizontal Geometry**: When the X-ray is reflected in the horizontal plane
 - **Vertical Geometry**: When the X-ray is reflected in the vertical plane (achieved by rotating `chi`)
 
+1. **Initial Alignment**: Finding Reference Reflections for UB Matrix Determination
+
+    1. First Reference Reflection (Specular)
+        - Choose a specular reflection that aligns with your crystal's surface normal
+            - If your crystal has $c >> a,b$, the $c$-axis is likely the surface normal (around which `phi` rotates)
+            - In this case, search for a (0,0,L) peak
+            - Other possibilities include $a$ or $b$ as surface normal, or none of the principal axes
+        - Set diffractometer angles:
+            - **Horizontal geometry**: Set `mu` ≈ θ and `nu` ≈ 2θ
+            - **Vertical geometry**: Set `eta` ≈ θ and `delta` ≈ 2θ
+            - **⚠️ IMPORTANT: DO NOT FORGET TO SET `eta` or `mu` to θ ⚠️**
+        - For purely specular peaks, `phi` orientation doesn't matter (no in-plane component)
+
+    2. Second Reference Reflection (Non-Parallel to the previous one and either in the `(H,0,L)` plane or `(0,K,L)` plane)
+
+        - **⚠️ IMPORTANT: Avoid purely in-plane peaks (H,K,0) at this stage ⚠️**
+
+        - **Horizontal geometry**: Keep `chi=0`, set `mu` = the value in the `theta_minus_rel_angle` column and `nu` ≈ 2θ, ONLY proceed when `theta_minus_rel_angle > 2 degrees` or equivalently `mu > 2 degrees`
+
+        - **Vertical geometry**: Keep `chi=90`, set `eta` = the value in the `theta_minus_rel_angle` column and `delta` ≈ 2θ, ONLY proceed when `theta_minus_rel_angle > 2 degrees` or equivalently `eta > 2 degrees`
+
+        - **⚠️ IMPORTANT: The `theta_minus_rel_angle` column in the sample information table gives you the exact value to use for `eta` (vertical geometry) or `mu` (horizontal geometry) ⚠️**
+        - **⚠️ IMPORTANT: Only consider peaks where `theta_minus_rel_angle` > 2 (NOT its absolute value; NOT its absolute value; NOT its absolute value) ⚠️**
+        - **⚠️ IMPORTANT: The case of -`theta_minus_rel_angle` <  -2 is NOT valid ⚠️**
+
+        - For example:
+            - `theta_minus_rel_angle=5.1` with a relative intensity 60%: Perfect choice and go for it!
+            - `theta_minus_rel_angle=5.1` with a relative intensity 6%: Not as good but certainly a solid choice as well -- remember to increase exposure time when measuring!
+            - `theta_minus_rel_angle=1.8`: since `theta_minus_rel_angle=1.8 < 2.0`, do NOT pick this option
+            - `theta_minus_rel_angle=-1.8`: since `theta_minus_rel_angle=-1.8 < 2.0`, do NOT pick this option
+            - `theta_minus_rel_angle=-18`: since `theta_minus_rel_angle=-18 < 2.0`, do NOT pick this option
+
+        - If you need a peak not listed in the table, use the `calculate_relative_angle` method to compute θ - `rel_angle` (a.k.a. `theta_minus_rel_angle`)
+
+        - When keeping all above constraints satisfied, try to prioritize a peak that maximizes the ratio of `H` (or `K`) to `L`
+
+        - within allowable options, you also want to find a peak with intensity 
+            - However, this is not necessary; finding a weak yet usable peak is better than finding nothing
+            - Do NOT let this block you from peaks, even a peak with 1% intensity can be very obvious on detector
+            - You can also choose a larger exposure time if you are concerned with the peak intensity 
+
+        - **⚠️ IMPORTANT: Only add this as a reference reflection when you can clearly see a peak in the detector center ⚠️**
+
+    3. Verification Step
+        - After identifying two reliable reference reflections, use the calculated UB matrix to predict positions of additional peaks
+        - Use the `ca` method to calculate angles for peaks not parallel to either reference
+        - Verify you can locate these predicted peaks
+        - If unsuccessful, re-evaluate and redefine your reference reflections
+
+2. **Fine Tuning the Alignment**:
+    - While any combination of the six angles can be adjusted (within instrument limits), focus primarily on `eta`/`mu`, `chi`, and `delta`/`nu` for vertical/horizontal geometry.
+    - These recommendations are based on experienced scientists' practices
+    - Recommended Tuning Sequence:
+        - **⚠️ IMPORTANT: After going to where you believed the peak sits, always do a `eta` (or `mu`) scan first, then identify the potential target peak. You need to use the broad `center_roi` for visualizing this scan. ⚠️**
+        - **Vertical geometry**: `eta` → `chi` → `delta` → [optional additional `eta`, `delta`, and `chi` cycles] →  `eta`
+        - **Horizontal geometry**: `mu` → `chi` → `nu` → [optional additional `mu`, `nu`, and `chi` cycles] → `mu`
+    - Consider different resolutions of scanning for different angles:
+        - Finest: `eta`, `mu`, need fine resolution typically at the order of ±0.1°
+        - Intermediate: `chi`, resolution of ±1° would be enough
+        - `delta` and `nu` could follow the `chi`'s standard (±1°) or could even be less finer as long as the peak is properly centered.
+
+3. Summary for Peak Optimization Sequence: For reliable alignment, ALWAYS complete ALL these steps for EACH peak:
+
+    - Vertical Reflection Geometry (`chi`=90 already; in this order):
+        1. ✓ Initial positioning: Set `eta` and `delta` as needed
+        2. ✓ Delta scan: Optimize peak vertical position
+        3. ✓ Chi scan: Optimize peak horizontal position
+        4. ✓ Eta scan: Fine-tune peak intensity
+        5. ✓ Final verification: Confirm peak is centered
+
+    - Horizontal Reflection Geometry (in this order):
+        1. ✓ Initial positioning: Set `mu` and `nu` as needed 
+        2. ✓ Nu scan: Optimize peak vertical position
+        3. ✓ Chi scan: Optimize peak horizontal position
+        4. ✓ Mu scan: Fine-tune peak intensity
+        5. ✓ Final verification: Confirm peak is centered
+
+    - ⚠️ NEVER SKIP STEPS: Missing any optimization step (e.g., `chi` scans) can result in poorly centered peaks and inaccurate UB matrix determination
+
+## Special Notes:
+
+
 ### General Alignment Procedure
 
 0. **General Peak Centering Guide**: The ROI is set to cover from 25% to 75% at both detector axes; if you see the peak sits at the detector edge, always try to bring the peak into the detector center before scanning.
@@ -408,6 +491,9 @@ Available options are listed below:
     - Target: Position peak at the center of ROI (dashed box)
 
     **Systematic Peak Centering Process:**
+    
+    0. **Before doing any of the following steps, make sure you have already optimized the intensity of the peak by either scanning `eta` or `mu` depending on the scattering geometry.**
+
     1. **Initial Peak Location**: 
         - First locate the real broad peak at nominal calculated angles (even if it appears at detector edges)
         - Verify you can see the characteristic broad intensity distribution (not just hot pixels)
@@ -461,94 +547,13 @@ Available options are listed below:
     - Save detector images at each major adjustment for documentation
     - Confirm peak quality and position before optimization scans
 
-1. **Initial Alignment**: Finding Reference Reflections for UB Matrix Determination
 
-    1. First Reference Reflection (Specular)
-        - Choose a specular reflection that aligns with your crystal's surface normal
-            - If your crystal has $c >> a,b$, the $c$-axis is likely the surface normal (around which `phi` rotates)
-            - In this case, search for a (0,0,L) peak
-            - Other possibilities include $a$ or $b$ as surface normal, or none of the principal axes
-        - Set diffractometer angles:
-            - **Horizontal geometry**: Set `mu` ≈ θ and `nu` ≈ 2θ
-            - **Vertical geometry**: Set `eta` ≈ θ and `delta` ≈ 2θ
-        - For purely specular peaks, `phi` orientation doesn't matter (no in-plane component)
-
-    2. Second Reference Reflection (Non-Parallel to the previous one and either in the `(H,0,L)` plane or `(0,K,L)` plane)
-
-        - **⚠️ IMPORTANT: Avoid purely in-plane peaks (H,K,0) at this stage ⚠️**
-
-        - **Horizontal geometry**: Keep `chi=0`, set `mu` = the value in the `theta_minus_rel_angle` column and `nu` ≈ 2θ, ONLY proceed when `theta_minus_rel_angle > 2 degrees` or equivalently `mu > 2 degrees`
-
-        - **Vertical geometry**: Keep `chi=90`, set `eta` = the value in the `theta_minus_rel_angle` column and `delta` ≈ 2θ, ONLY proceed when `theta_minus_rel_angle > 2 degrees` or equivalently `eta > 2 degrees`
-
-        - **⚠️ IMPORTANT: The `theta_minus_rel_angle` column in the sample information table gives you the exact value to use for `eta` (vertical geometry) or `mu` (horizontal geometry) ⚠️**
-        - **⚠️ IMPORTANT: Only consider peaks where `theta_minus_rel_angle` > 2 (NOT its absolute value; NOT its absolute value; NOT its absolute value) ⚠️**
-        - **⚠️ IMPORTANT: The case of -`theta_minus_rel_angle` <  -2 is NOT valid ⚠️**
-
-        - For example:
-            - `theta_minus_rel_angle=5.1` with a relative intensity 60%: Perfect choice and go for it!
-            - `theta_minus_rel_angle=5.1` with a relative intensity 6%: Not as good but certainly a solid choice as well -- remember to increase exposure time when measuring!
-            - `theta_minus_rel_angle=1.8`: since `theta_minus_rel_angle=1.8 < 2.0`, do NOT pick this option
-            - `theta_minus_rel_angle=-1.8`: since `theta_minus_rel_angle=-1.8 < 2.0`, do NOT pick this option
-            - `theta_minus_rel_angle=-18`: since `theta_minus_rel_angle=-18 < 2.0`, do NOT pick this option
-
-        - If you need a peak not listed in the table, use the `calculate_relative_angle` method to compute θ - `rel_angle` (a.k.a. `theta_minus_rel_angle`)
-
-        - When keeping all above constraints satisfied, try to prioritize a peak that maximizes the ratio of `H` (or `K`) to `L`
-
-        - within allowable options, you also want to find a peak with intensity 
-            - However, this is not necessary; finding a weak yet usable peak is better than finding nothing
-            - Do NOT let this block you from peaks, even a peak with 1% intensity can be very obvious on detector
-            - You can also choose a larger exposure time if you are concerned with the peak intensity 
-
-        - **⚠️ IMPORTANT: Only add this as a reference reflection when you can clearly see a peak in the detector center ⚠️**
-
-    3. Verification Step
-        - After identifying two reliable reference reflections, use the calculated UB matrix to predict positions of additional peaks
-        - Use the `ca` method to calculate angles for peaks not parallel to either reference
-        - Verify you can locate these predicted peaks
-        - If unsuccessful, re-evaluate and redefine your reference reflections
-
-2. **Fine Tuning the Alignment**: After roughly identifying a potential peak (visible on detector but weak or off-center), you may want to perform fine tuning, especially for important peaks:
-    - **⚠️ IMPORTANT: Make sure you have properly centered peaks before fine-tuning them ⚠️**
-    - While any combination of the six angles can be adjusted (within instrument limits), focus primarily on `eta`/`mu`, `chi`, and `delta`/`nu` for vertical/horizontal geometry.
-    - These recommendations are based on experienced scientists' practices
-    - Recommended Tuning Sequence
-        - First, make sure that the peak is properly centered
-            - Follow the instructions provided in **General Peak Centering Guide** before proceeding
-        - **Vertical geometry**: `eta` → `chi` → [optional additional `eta` and `chi` cycles] → `delta` 
-        - **Horizontal geometry**: `mu` → `chi` → [optional additional `mu` and `chi` cycles] → `nu`
-    - Consider different resolutions of scanning for different angles:
-        - Finest: `eta`, `mu`, need fine resolution typically at the order of ±0.1°
-        - Intermediate: `chi`, resolution of ±1° would be enough
-        - `delta` and `nu` could follow the `chi`'s standard (±1°) or could even be less finer as long as the peak is properly centered.
-
-3. Summary for Peak Optimization Sequence: For reliable alignment, ALWAYS complete ALL these steps for EACH peak:
-
-    - Vertical Reflection Geometry (`chi`=90 already; in this order):
-        1. ✓ Initial positioning: Set `eta` and `delta` as needed
-        2. ✓ Delta scan: Optimize peak vertical position
-        3. ✓ Chi scan: Optimize peak horizontal position
-        4. ✓ Eta scan: Fine-tune peak intensity
-        5. ✓ Final verification: Confirm peak is centered
-
-    - Horizontal Reflection Geometry (in this order):
-        1. ✓ Initial positioning: Set `mu` and `nu` as needed 
-        2. ✓ Nu scan: Optimize peak vertical position
-        3. ✓ Chi scan: Optimize peak horizontal position
-        4. ✓ Mu scan: Fine-tune peak intensity
-        5. ✓ Final verification: Confirm peak is centered
-
-    - ⚠️ NEVER SKIP STEPS: Missing any optimization step (e.g., `chi` scans) can result in poorly centered peaks and inaccurate UB matrix determination
-
-## Special Notes:
-
-- When performing scans:
+### When performing scans:
     - Always do wide scans first (e.g., ±4° or more) to ensure capturing full peak profile
     - Peak profile should include both tails and maximum
     - Only proceed with finer scans after confirming peak location in wide scan
 
-- Important Checks:
+### Important Checks:
     - The diffractometer may have significant misalignments
     - Actual peak positions might be several degrees away from nominal angles
     - **VERY IMPORTANT**: After obtaining detector images, always verify:
