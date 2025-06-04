@@ -546,8 +546,7 @@ def execute_command(command: str, object_name: str, session_id: str = None, ctx:
             # List available commands
             help_text = """
 Available commands:
-- mv [motor] [pos]: Move a motor to the specified position
-- mvr [motor] [pos]: Move a motor by a relative amount
+- umv [motor] [pos]: Move a motor to the specified position
 - dscan [motor] [start] [finish] [intervals] [time]: Perform a scan
 - pstart [time] [save;optional] [colormap;optional]: Collect detector image with specified exposure time
 - ca [H] [K] [L]: Calculate motor positions for specified HKL
@@ -560,7 +559,7 @@ Available commands:
 - help: Show this help message
 
 Example usage:
-- mv eta 10.5
+- umv eta 10.5
 - dscan phi -1 1 20 0.5
 - pstart 2.0
 - ca 1 0 1
@@ -575,7 +574,7 @@ Example usage:
         method_kwargs = {}
         
         # Parse command-specific arguments
-        if cmd == "mv" or cmd == "mvr":
+        if cmd == "umv" or cmd == "umvr":
             if len(args) != 2:
                 return f"Usage: {cmd} [motor] [pos]"
             

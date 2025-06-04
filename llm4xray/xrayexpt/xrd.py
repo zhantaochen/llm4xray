@@ -333,7 +333,7 @@ class TorchXRDCalculator(torch.nn.Module):
             q_sigma = self.q_sigma
         if anisotropy_factors is None:
             anisotropy_factors = self.anisotropy_factors
-        print(self.weight, q_sigma, anisotropy_factors)
+        # print(self.weight, q_sigma, anisotropy_factors)
         if anisotropy_factors is not None:
             # anisotropy_factors should be [3] tensor with scaling for [qx, qy, qz]
             # Scale each component differently

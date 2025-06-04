@@ -828,7 +828,7 @@ class XrayExperimentSPEC:
             dict: A dictionary containing self, success status, and message
         """
         try:
-            message = self._mv(**{motor: value})
+            message = self._mv(**{motor: float(value)})
             success = True
         except Exception as e:
             message = f"Error moving motor {motor} to {value}: {str(e)}"
@@ -853,7 +853,7 @@ class XrayExperimentSPEC:
             dict: A dictionary containing self, success status, and message
         """
         try:
-            message = self._mv(**{motor: self.diffractometer.diff_status[motor] + value})
+            message = self._mv(**{motor: self.diffractometer.diff_status[motor] + float(value)})
             success = True
         except Exception as e:
             message = f"Error moving motor {motor} by {value}: {str(e)}"
