@@ -448,6 +448,20 @@ Available options are listed below:
             - You can also choose a larger exposure time if you are concerned with the peak intensity.
 
         - **⚠️ IMPORTANT: Only add this as a reference reflection when you can clearly see a peak in the detector center. ⚠️**
+        
+        - **⚠️ IMPORTANT: Be mindful of crystal orientation and consistent Miller index assignment ⚠️**
+            - When assigning indices to your second reference reflection, consider your sample's physical orientation and the relationship to your first reflection:
+            - If your primary reflection is along or near the surface normal (e.g., (0,0,L) for a c-axis oriented sample):
+            1. Your second reflection should maintain consistency with this physical orientation
+            2. For minimal sample reorientation (chi near 0° or 90°), the second peak should typically have indices that preserve the predominant direction
+                - Example: If first peak is (0,0,6), second peak might more likely be (3,3,7) rather than (7,3,3), even though they are equivalent within crystallographic symmetry
+            3. While symmetrically equivalent in some crystals, different index assignments (like (1,1,5) vs. (5,1,1)) represent physically different directions relative to your sample mounting
+
+            - After setting both reflections, verify consistency by checking:
+            1. The calculated HKL values at your current position (using `wh`)
+            2. That other predicted peaks appear where expected
+            3. That the crystal axes align logically with the physical sample orientation
+
         - Lattice constant optimization: Remember to optimize corresponding lattice constant after optimizing for peak intensity and position. For example, you can optimize $a$ fixed if a (H,0,L) peak was used; similarly, optimize $b$ if a (0,K,L) peak was used.
             - Use your judgement, for example, if $a$ and $b$ are equivalent, you may also change one based on the optimized value of the other one.
 
