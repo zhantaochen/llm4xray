@@ -7,6 +7,29 @@ from llm4xray.xrayexpt.visulize import visualize_detector_position, visualize_de
     visualize_detector_q_vectors_by_axis, visualize_detector_q_vectors_mpl
 from dataclasses import dataclass, field
 
+def valid_angle_value(value, value_min, value_max):
+    """
+    Check if the angle value is within the specified range.
+    
+    Parameters:
+    ----------
+    value : float
+        The angle value to check.
+    value_min : float
+        Minimum value of the range within -180 and 180 degrees.
+    value_max : float
+        Maximum value of the range within -180 and 180 degrees.
+    
+    Returns:
+    -------
+    bool
+        True if the value is within the range, False otherwise.
+    """
+    value_min = clamp_value(value_min, -180.0, value_max)
+    value_max = clamp_value(value_max, value_min, 180.0)
+    value_wrapped = wrap_angle(value)
+    return value_min <= value_wrapped < value_max
+
 def wrap_angle(angle):
     """
     Wrap angle to the range [-180, 180) degrees.
@@ -289,10 +312,21 @@ class Diffractometer(torch.nn.Module):
         eta_sigma = detector_params.get('eta_sigma', 0.0)
         mu_sigma = detector_params.get('mu_sigma', 0.0)
 
+        delta_range = detector_params.get('delta_range', (-180.0, 180.0))
+        nu_range = detector_params.get('nu_range', (-180.0, 180.0))
+        phi_range = detector_params.get('phi_range', (-180.0, 180.0))
+        chi_range = detector_params.get('chi_range', (-180.0, 180.0))
+        eta_range = detector_params.get('eta_range', (-180.0, 180.0))
+        mu_range = detector_params.get('mu_range', (-180.0, 180.0))
+        distance_range = detector_params.get('distance_range', (0.0, 1000.0))
+
         self.diff_status = DiffractometerStatus(
             distance=distance, delta=delta, nu=nu, phi=phi, chi=chi, eta=eta, mu=mu,
             delta_sigma=delta_sigma, nu_sigma=nu_sigma, phi_sigma=phi_sigma,
             chi_sigma=chi_sigma, eta_sigma=eta_sigma, mu_sigma=mu_sigma,
+            delta_range=delta_range, nu_range=nu_range, phi_range=phi_range,
+            chi_range=chi_range, eta_range=eta_range, mu_range=mu_range,
+            distance_range=distance_range
         )
 
         self.beam_stop_radius = detector_params.get('beam_stop_radius', 3.0) # mm
@@ -349,7 +383,10 @@ class Diffractometer(torch.nn.Module):
         """
         for attr, value in kwargs.items():
             if hasattr(self.diff_status, attr):
-                setattr(self.diff_status, attr, value)
+                if valid_angle_value(value, *getattr(self.diff_status, f"{attr}_range")):
+                    setattr(self.diff_status, attr, value)
+                else:
+                    raise ValueError(f"Invalid value for {attr}: {value}. Must be in range {getattr(self.diff_status, f'{attr}_range')}")
             else:
                 valid_attrs = [attr for attr in self.diff_status.__annotations__.keys()]
                 raise ValueError(f"Invalid attribute: {attr}. Valid attributes are: {valid_attrs}")

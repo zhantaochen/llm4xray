@@ -1,7 +1,7 @@
 import torch
 import numpy as np
 
-def df_to_llm_friendly_format(df, sort_by='intensity', ascending=False, max_rows=15, precision=4):
+def df_to_llm_friendly_format(df, sort_by='intensity', ascending=False, max_rows=100, precision=4):
     """
     Convert a diffraction data DataFrame to an LLM-friendly format,
     properly handling the complex hkl values.
@@ -14,7 +14,7 @@ def df_to_llm_friendly_format(df, sort_by='intensity', ascending=False, max_rows
         Column to sort by
     ascending : bool, default=False
         Sort in ascending order if True, descending if False
-    max_rows : int, default=15
+    max_rows : int, default=100
         Maximum number of rows to include
     precision : int, default=4
         Number of decimal places for float values
@@ -53,7 +53,7 @@ def df_to_llm_friendly_format(df, sort_by='intensity', ascending=False, max_rows
     output.append("")  # Empty line
     
     # Define which columns to display in the main table
-    main_columns = ['tth', 'intensity', 'd_hkl']
+    main_columns = ['tth', 'intensity', 'd_hkl', 'theta_minus_rel_angle']
     if set(main_columns).issubset(df_display.columns):
         # Generate markdown table header for main data
         output.append("| # | " + " | ".join(main_columns) + " | hkl indices |")
@@ -112,3 +112,49 @@ def df_to_llm_friendly_format(df, sort_by='intensity', ascending=False, max_rows
     
     # Return the complete output as a string
     return "\n".join(output)
+
+def compose_structure_info(structure, precision=4):
+        """
+        Create a clean string representation of a pymatgen Structure object.
+        Simplifies the output by removing periodic site information and cleaning up
+        the lattice vector representation.
+        
+        Parameters:
+        -----------
+        structure : pymatgen.core.structure.Structure
+            The pymatgen Structure object to process
+        precision : int, default=6
+            Number of decimal places for numerical values
+            
+        Returns:
+        --------
+        str
+            Clean string representation of the structure
+        """
+        # Extract lattice information
+        a, b, c = structure.lattice.abc
+        alpha, beta, gamma = structure.lattice.angles
+        volume = structure.lattice.volume
+        
+        # Get lattice vectors and clean them up
+        matrix = structure.lattice.matrix
+        A = matrix[0]
+        B = matrix[1]
+        C = matrix[2]
+        
+        # Get chemical formula
+        formula = structure.composition.reduced_formula
+        
+        # Build the output string
+        lines = []
+        lines.append(f"Structure Summary: {formula}")
+        lines.append("Lattice")
+        lines.append(f"    abc : {a:.{precision}f} {b:.{precision}f} {c:.{precision}f}")
+        lines.append(f" angles : {alpha:.{precision}f} {beta:.{precision}f} {gamma:.{precision}f}")
+        lines.append(f" volume : {volume:.{precision}f}")
+        lines.append(f"      A : {A[0]:.{precision}f} {A[1]:.{precision}f} {A[2]:.{precision}f}")
+        lines.append(f"      B : {B[0]:.{precision}f} {B[1]:.{precision}f} {B[2]:.{precision}f}")
+        lines.append(f"      C : {C[0]:.{precision}f} {C[1]:.{precision}f} {C[2]:.{precision}f}")
+        lines.append(f"    pbc : {structure.lattice.pbc[0]} {structure.lattice.pbc[1]} {structure.lattice.pbc[2]}")
+        
+        return "\n".join(lines)
