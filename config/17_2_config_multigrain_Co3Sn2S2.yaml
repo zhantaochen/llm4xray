@@ -6,8 +6,8 @@ beam:
   size: 0.2 # mm of FWHM
 
 sample:
-  structure: ${oc.env:PROJECT_ROOT}/mp-19807.cif
-  true_structure: ${oc.env:PROJECT_ROOT}/_mp-19807.cif
+  structure: ${oc.env:PROJECT_ROOT}/Co3Sn2S2.cif
+  true_structure: ${oc.env:PROJECT_ROOT}/_Co3Sn2S2.cif
   orientation: 
     angles: [-111., 0., 0.]
     convention: 'ZYX'
@@ -40,7 +40,7 @@ diffractometer:
   delta: 0.0
   nu: 0.0
 
-  phi_range: [-0.1, 0.1]
+  # phi_range: [-0.1, 0.1]
 
   # beam stop
   beam_stop_radius: 3.0 # mm

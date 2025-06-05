@@ -78,7 +78,7 @@ def get_module_functions(module):
 @mcp.tool()
 def read_and_plot_image(
     image_path: str,
-    figsize: Tuple[float, float] = (8, 8),
+    figsize: Tuple[float, float] = (14, 3),
     dpi: int = 300,
     remove_axes: bool = True,
     ctx: Context = None
@@ -89,7 +89,7 @@ def read_and_plot_image(
     Args:
         image_path (str): Path to the image file
         colormap (str): Matplotlib colormap name (default: 'viridis')
-        figsize (tuple): Figure size as (width, height) in inches (default: (8, 8))
+        figsize (tuple): Figure size as (width, height) in inches (default: (14, 3))
         dpi (int): DPI for the output image (default: 150)
         remove_axes (bool): Whether to remove axis ticks and labels (default: True)
         ctx (Context): MCP tool context
@@ -121,19 +121,23 @@ def read_and_plot_image(
             raise ValueError(f"Unsupported image shape: {image_data.shape}")
         
         # Create the plot
-        fig, ax = plt.subplots(figsize=figsize)
+        fig, ax = plt.subplots()
         
         # Display the image
         val_max = np.percentile(image_data, 99.95)
         val_min = np.percentile(image_data, 0.02)
         # plt.imshow(img, vmax=val_max, vmin=val_min, cmap='turbo')
-        im = ax.imshow(image_data, cmap=cm.get_cmap(colormap), vmin=val_min, vmax=val_max)
+        im = ax.imshow(image_data, cmap=plt.get_cmap(colormap), vmin=val_min, vmax=val_max)
         
-        # Add crosshairs at center (white dotted lines)
+        # Add crosshairs
         center_x = width // 2
         center_y = height // 2
-        ax.vlines([center_x], 0, height, colors='white', linestyles='dotted', alpha=0.7)
-        ax.hlines([center_y], 0, width, colors='white', linestyles='dotted', alpha=0.7)
+        ax.axvline(center_x, color='white', linestyle='--', alpha=0.8, linewidth=1)
+        ax.axhline(center_y, color='white', linestyle='--', alpha=0.8, linewidth=1)
+
+        # Force axis limits to image bounds (removes white space)
+        ax.set_xlim(0, width-1)
+        ax.set_ylim(height-1, 0)  # Note: reversed for image coordinates
         
         # Configure axes
         if remove_axes:
@@ -142,7 +146,8 @@ def read_and_plot_image(
         else:
             ax.set_xlabel('X (pixels)')
             ax.set_ylabel('Y (pixels)')
-        
+            
+        plt.tight_layout()
         # Convert to PNG for returning
         buf = io.BytesIO()
         fig.savefig(buf, format='png', bbox_inches='tight', dpi=dpi)
@@ -199,7 +204,7 @@ def read_and_plot_spec(
     x_column: str,
     y_columns: Union[str, List[str]] = "pd8",
     fit_type: Optional[str] = None,
-    figsize: Tuple[float, float] = (8, 6),
+    figsize: Tuple[float, float] = (6.4, 4.8),
     dpi: int = 300,
     save_path: Optional[str] = None,
     ctx: Context = None
@@ -270,13 +275,13 @@ def read_and_plot_spec(
                     print(f"Fitting failed for {y_col}: {str(e)}")
         
         # Create the plot
-        num_rois = len(y_columns)
-        fig = plt.figure(figsize=(figsize[0], figsize[1] * num_rois))
+        num_rows = len(y_columns)
+        fig = plt.figure(figsize=(figsize[0], figsize[1] * num_rows))
         
-        if num_rois == 1:
+        if num_rows == 1:
             axes = [fig.add_subplot(1, 1, 1)]
         else:
-            axes = fig.subplots(num_rois, 1)
+            axes = fig.subplots(num_rows, 1)
             if not isinstance(axes, (list, np.ndarray)):
                 axes = [axes]
         
@@ -286,8 +291,8 @@ def read_and_plot_spec(
             y_data = scan_results[y_col]
             
             # Set labels
-            ax.set_xlabel(x_column)
-            ax.set_ylabel(y_col)
+            ax.set_xlabel(x_column, fontsize=13)
+            ax.set_ylabel(y_col, fontsize=13)
             
             # Plot data points
             ax.scatter(x_data, y_data, color=f'C{i}', label='Data points', alpha=0.7)
@@ -322,9 +327,20 @@ def read_and_plot_spec(
                 
                 # Set title with fit info
                 if 'x0_err' in params:
-                    ax.set_title(f'{y_col}: Center = {params["x0"]:.4f} ± {params["x0_err"]:.4f}')
+                    title_text = f'{y_col}: Center = {params["x0"]:.4f} ± {params["x0_err"]:.4f}'
+                    # ax.set_title(f'{y_col}: Center = {params["x0"]:.4f} ± {params["x0_err"]:.4f}')
                 else:
-                    ax.set_title(f'{y_col}: Center = {params["x0"]:.4f}')
+                    title_text = f'{y_col}: Center = {params["x0"]:.4f}'
+                    # ax.set_title(f'{y_col}: Center = {params["x0"]:.4f}')
+                
+                x_range = x_smooth.max() - x_smooth.min()
+                if params["x0"] < x_smooth.min() or params["x0"] > x_smooth.max():
+                    title_text += "\n(Warning: Fit center outside data range; wider range suggested.)"
+                elif (params["x0"] - x_smooth.min()) < 0.1 * x_range or \
+                        (x_smooth.max() - params["x0"]) < 0.1 * x_range:
+                    title_text += "\n(Warning: Fit center near data edge; wider range suggested.)"
+                
+                ax.set_title(title_text, fontsize=13)
             else:
                 ax.set_title(f'{y_col}')
             
@@ -459,6 +475,9 @@ def read_log(
             raise ValueError(
                 "No log file path provided and LOG_FILE_PATH environment variable is not set"
             )
+    else:
+        # Expand environment variables in the provided path
+        log_file_path = os.path.expandvars(log_file_path)
     
     # Validate that the file exists
     if not os.path.exists(log_file_path):
@@ -524,7 +543,7 @@ def load_env(env_file: str, ctx: Context = None) -> dict:
     loaded_vars = {
         key: value 
         for key, value in os.environ.items() 
-        if any(key.startswith(prefix) for prefix in ['PROJECT_', 'MCP_', 'XRAY_'])  # Optional: filter relevant vars
+        if any(key.startswith(prefix) for prefix in ['PROJECT_', 'MCP_', 'XRAY_', 'LOG_'])  # Optional: filter relevant vars
     }
 
     return loaded_vars
@@ -918,465 +937,465 @@ result = execute_with_args({arguments})
         error_traceback = traceback.format_exc()
         return f"Error calling method {object_name}.{method_name}() in session {session_id}: {e}\n\nTraceback:\n{error_traceback}"
 
-# # Tool to execute terminal-like commands on experiment objects
-# @mcp.tool()
-# def execute_command(command: str, object_name: str, session_id: str = None, ctx: Context = None):
-#     """
-#     Execute a terminal-like command on an experiment object.
+# Tool to execute terminal-like commands on experiment objects
+@mcp.tool()
+def execute_command(command: str, object_name: str, session_id: str = None, ctx: Context = None):
+    """
+    Execute a terminal-like command on an experiment object.
     
-#     Args:
-#         command: The command to execute (e.g., "mv mu 10.5", "dscan eta -1 1 20", "pstart 2.0")
-#         object_name: The name of the stored experiment object to operate on
-#         session_id: The session ID to use
+    Args:
+        command: The command to execute (e.g., "mv mu 10.5", "dscan eta -1 1 20", "pstart 2.0")
+        object_name: The name of the stored experiment object to operate on
+        session_id: The session ID to use
     
-#     Supported Commands:
-#         - mv [motor] [pos]: Move a motor to the specified position
-#         - mvr [motor] [pos]: Move a motor by a relative amount
-#         - dscan [motor] [start] [finish] [intervals] [time]: Perform a scan
-#         - pstart [time] [save;optional] [colormap;optional]: Collect detector image with specified exposure time
-#         - ca [H] [K] [L]: Calculate motor positions for specified HKL
-#         - freeze [motor] [angle]: Freeze a motor value for motor position calculation
-#         - setlat [a] [b] [c] [alpha] [beta] [gamma]: Set lattice parameters
-#         - or0 [H] [K] [L]: Set current position as primary orientation reflection
-#         - or1 [H] [K] [L]: Set current position as secondary orientation reflection
-#         - ubr [H] [K] [L]: Move to HKL while updating screen
-#         - wh: Show motor angles and reciprocal space coordinates
-#         - help: List available commands
-#     """
-#     # Validate session
-#     if not session_id:
-#         return "Session ID is required to execute a command."
-#     if session_id not in sessions:
-#         return f"Session {session_id} not found. Please create a new session first."
+    Supported Commands:
+        - mv [motor] [pos]: Move a motor to the specified position
+        - mvr [motor] [pos]: Move a motor by a relative amount
+        - dscan [motor] [start] [finish] [intervals] [time]: Perform a scan
+        - pstart [time] [save;optional] [colormap;optional]: Collect detector image with specified exposure time
+        - ca [H] [K] [L]: Calculate motor positions for specified HKL
+        - freeze [motor] [angle]: Freeze a motor value for motor position calculation
+        - setlat [a] [b] [c] [alpha] [beta] [gamma]: Set lattice parameters
+        - or0 [H] [K] [L]: Set current position as primary orientation reflection
+        - or1 [H] [K] [L]: Set current position as secondary orientation reflection
+        - ubr [H] [K] [L]: Move to HKL while updating screen
+        - wh: Show motor angles and reciprocal space coordinates
+        - help: List available commands
+    """
+    # Validate session
+    if not session_id:
+        return "Session ID is required to execute a command."
+    if session_id not in sessions:
+        return f"Session {session_id} not found. Please create a new session first."
     
-#     session = sessions[session_id]
+    session = sessions[session_id]
     
-#     # Check if the object exists
-#     if object_name not in session["objects"]:
-#         available = ", ".join(session["objects"].keys())
-#         return f"Object '{object_name}' not found in session {session_id}. Available objects: {available if available else 'none'}"
+    # Check if the object exists
+    if object_name not in session["objects"]:
+        available = ", ".join(session["objects"].keys())
+        return f"Object '{object_name}' not found in session {session_id}. Available objects: {available if available else 'none'}"
     
-#     obj = session["objects"][object_name]
+    obj = session["objects"][object_name]
     
-#     # Parse the command
-#     parts = command.strip().split()
-#     if not parts:
-#         return "No command provided. Type 'help' to see available commands."
+    # Parse the command
+    parts = command.strip().split()
+    if not parts:
+        return "No command provided. Type 'help' to see available commands."
     
-#     cmd = parts[0].lower()
-#     args = parts[1:]
+    cmd = parts[0].lower()
+    args = parts[1:]
     
-#     try:
-#         # Handle help command separately since it doesn't call any object method
-#         if cmd == "help":
-#             # List available commands
-#             help_text = """
-# Available commands:
-# - umv [motor1] [pos1] [motor2] [pos2] ...: Move (a) motor(s) to the specified position(s)
-# - dscan [motor] [start] [finish] [intervals] [time]: Perform a scan
-# - pstart [time] [save;optional] [colormap;optional]: Collect detector image with specified exposure time
-# - ca [H] [K] [L]: Calculate motor positions for specified HKL
-# - freeze [motor] [angle]: Freeze a motor value for motor position calculation
-# - unfreeze [motor]: Unfreeze a motor for motor position calculation
-# - setlat [a] [b] [c] [alpha] [beta] [gamma]: Set lattice parameters
-# - or0 [H] [K] [L]: Set current position as primary orientation reflection
-# - or1 [H] [K] [L]: Set current position as secondary orientation reflection
-# - ubr [H] [K] [L]: Move to HKL while updating screen
-# - wh: Show motor angles and reciprocal space coordinates
-# - help: Show this help message
+    try:
+        # Handle help command separately since it doesn't call any object method
+        if cmd == "help":
+            # List available commands
+            help_text = """
+Available commands:
+- umv [motor1] [pos1] [motor2] [pos2] ...: Move (a) motor(s) to the specified position(s)
+- dscan [motor] [start] [finish] [intervals] [time]: Perform a scan
+- pstart [time] [save;optional] [colormap;optional]: Collect detector image with specified exposure time
+- ca [H] [K] [L]: Calculate motor positions for specified HKL
+- freeze [motor] [angle]: Freeze a motor value for motor position calculation
+- unfreeze [motor]: Unfreeze a motor for motor position calculation
+- setlat [a] [b] [c] [alpha] [beta] [gamma]: Set lattice parameters
+- or0 [H] [K] [L]: Set current position as primary orientation reflection
+- or1 [H] [K] [L]: Set current position as secondary orientation reflection
+- ubr [H] [K] [L]: Move to HKL while updating screen
+- wh: Show motor angles and reciprocal space coordinates
+- help: Show this help message
 
-# Example usage:
-# - umv eta 10.5
-# - dscan phi -1 1 20 0.5
-# - pstart 2.0
-# - ca 1 0 1
-# - setlat 5.431 5.431 5.431 90 90 90
-# """
-#             return help_text
+Example usage:
+- umv eta 10.5
+- dscan phi -1 1 20 0.5
+- pstart 2.0
+- ca 1 0 1
+- setlat 5.431 5.431 5.431 90 90 90
+"""
+            return help_text
         
-#         # For all other commands, validate arguments and call the corresponding method
+        # For all other commands, validate arguments and call the corresponding method
         
-#         # Prepare arguments based on command type
-#         method_args = []
-#         method_kwargs = {}
+        # Prepare arguments based on command type
+        method_args = []
+        method_kwargs = {}
         
-#         # Parse command-specific arguments
-#         if cmd == "umv":
-#             if len(args) < 2 or len(args) % 2 != 0:
-#                 return f"Usage: {cmd} [motor1] [pos1] [motor2] [pos2] ..."
+        # Parse command-specific arguments
+        if cmd == "umv":
+            if len(args) < 2 or len(args) % 2 != 0:
+                return f"Usage: {cmd} [motor1] [pos1] [motor2] [pos2] ..."
             
-#             motor_positions = {}
+            motor_positions = {}
             
-#             # Process args in pairs (motor, position)
-#             for i in range(0, len(args), 2):
-#                 motor = args[i]
+            # Process args in pairs (motor, position)
+            for i in range(0, len(args), 2):
+                motor = args[i]
                 
-#                 try:
-#                     pos = float(args[i+1])
-#                 except ValueError:
-#                     return f"Error: Motor position must be a number, got '{args[i+1]}'"
+                try:
+                    pos = float(args[i+1])
+                except ValueError:
+                    return f"Error: Motor position must be a number, got '{args[i+1]}'"
                 
-#                 motor_positions[motor] = pos
+                motor_positions[motor] = pos
             
-#             method_kwargs = motor_positions
+            method_kwargs = motor_positions
             
-#         elif cmd == "pstart":
-#             # Default parameters
-#             method_kwargs = {"time": 1.0}
+        elif cmd == "pstart":
+            # Default parameters
+            method_kwargs = {"time": 1.0}
             
-#             # Join args back and parse more carefully
-#             full_command = " ".join(args)
+            # Join args back and parse more carefully
+            full_command = " ".join(args)
             
-#             # Parse time if provided
-#             if args and not args[0].startswith("save=") and not args[0].startswith("colormap="):
-#                 try:
-#                     method_kwargs["time"] = float(args[0])
-#                     # Remove time from full_command for further parsing
-#                     full_command = full_command.split(args[0], 1)[1].strip()
-#                 except ValueError:
-#                     return f"Error: Exposure time must be a number, got '{args[0]}'"
+            # Parse time if provided
+            if args and not args[0].startswith("save=") and not args[0].startswith("colormap="):
+                try:
+                    method_kwargs["time"] = float(args[0])
+                    # Remove time from full_command for further parsing
+                    full_command = full_command.split(args[0], 1)[1].strip()
+                except ValueError:
+                    return f"Error: Exposure time must be a number, got '{args[0]}'"
             
-#             # Parse save path - handle quotes
-#             import re
-#             save_match = re.search(r'save="([^"]*)"', full_command)
-#             if not save_match:
-#                 save_match = re.search(r'save=([^\s]+)', full_command)
+            # Parse save path - handle quotes
+            import re
+            save_match = re.search(r'save="([^"]*)"', full_command)
+            if not save_match:
+                save_match = re.search(r'save=([^\s]+)', full_command)
             
-#             # if save_match:
-#             #     method_kwargs["save_path"] = save_match.group(1)
-#             save_path = save_match.group(1) if save_match else None
+            # if save_match:
+            #     method_kwargs["save_path"] = save_match.group(1)
+            save_path = save_match.group(1) if save_match else None
             
-#             # Parse colormap
-#             colormap_match = re.search(r'colormap=([^\s]+)', full_command)
-#             if colormap_match:
-#                 method_kwargs["colormap"] = colormap_match.group(1)
+            # Parse colormap
+            colormap_match = re.search(r'colormap=([^\s]+)', full_command)
+            if colormap_match:
+                method_kwargs["colormap"] = colormap_match.group(1)
             
-#         elif cmd == "dscan":
-#             if len(args) < 4:
-#                 return f"Usage: dscan [motor] [start] [finish] [intervals] [time=1.0] [fit=gaussian|lorentzian;optional] [roi=center_roi|horizontal_roi|vertical_roi] [save=path;optional]"
+        elif cmd == "dscan":
+            if len(args) < 4:
+                return f"Usage: dscan [motor] [start] [finish] [intervals] [time=1.0] [fit=gaussian|lorentzian;optional] [roi=center_roi|horizontal_roi|vertical_roi] [save=path;optional]"
             
-#             motor = args[0]
+            motor = args[0]
             
-#             try:
-#                 start = float(args[1])
-#                 finish = float(args[2])
-#                 intervals = int(args[3])
-#             except ValueError:
-#                 return f"Error: Invalid parameters. Start and finish must be numbers, intervals must be an integer."
+            try:
+                start = float(args[1])
+                finish = float(args[2])
+                intervals = int(args[3])
+            except ValueError:
+                return f"Error: Invalid parameters. Start and finish must be numbers, intervals must be an integer."
             
-#             # Prepare kwargs with defaults
-#             method_kwargs = {
-#                 "intervals": intervals,
-#                 "time": 1.0
-#             }
+            # Prepare kwargs with defaults
+            method_kwargs = {
+                "intervals": intervals,
+                "time": 1.0
+            }
             
-#             # Join remaining args to handle spaces in paths properly
-#             remaining_args = args[4:] if len(args) > 4 else []
-#             full_remaining = " ".join(remaining_args)
+            # Join remaining args to handle spaces in paths properly
+            remaining_args = args[4:] if len(args) > 4 else []
+            full_remaining = " ".join(remaining_args)
             
-#             # Parse time parameter (if it's not a named parameter)
-#             time_set = False
-#             if remaining_args:
-#                 first_arg = remaining_args[0]
-#                 if not first_arg.startswith("fit=") and not first_arg.startswith("save="):
-#                     try:
-#                         method_kwargs["time"] = float(first_arg)
-#                         time_set = True
-#                         # Remove time from the string for further parsing
-#                         if len(remaining_args) > 1:
-#                             full_remaining = " ".join(remaining_args[1:])
-#                         else:
-#                             full_remaining = ""
-#                     except ValueError:
-#                         # If it's not a valid float, treat it as a named parameter
-#                         pass
+            # Parse time parameter (if it's not a named parameter)
+            time_set = False
+            if remaining_args:
+                first_arg = remaining_args[0]
+                if not first_arg.startswith("fit=") and not first_arg.startswith("save="):
+                    try:
+                        method_kwargs["time"] = float(first_arg)
+                        time_set = True
+                        # Remove time from the string for further parsing
+                        if len(remaining_args) > 1:
+                            full_remaining = " ".join(remaining_args[1:])
+                        else:
+                            full_remaining = ""
+                    except ValueError:
+                        # If it's not a valid float, treat it as a named parameter
+                        pass
             
-#             # Parse named parameters using regex to handle quoted paths
-#             import re
+            # Parse named parameters using regex to handle quoted paths
+            import re
             
-#             # Parse fit parameter
-#             fit_match = re.search(r'fit=([^\s]+)', full_remaining)
-#             if fit_match:
-#                 method_kwargs["fit"] = fit_match.group(1)
+            # Parse fit parameter
+            fit_match = re.search(r'fit=([^\s]+)', full_remaining)
+            if fit_match:
+                method_kwargs["fit"] = fit_match.group(1)
             
-#             # Parse save parameter - handle both quoted and unquoted paths
-#             save_match = re.search(r'save="([^"]*)"', full_remaining)
-#             if not save_match:
-#                 save_match = re.search(r'save=([^\s]+)', full_remaining)
+            # Parse save parameter - handle both quoted and unquoted paths
+            save_match = re.search(r'save="([^"]*)"', full_remaining)
+            if not save_match:
+                save_match = re.search(r'save=([^\s]+)', full_remaining)
             
-#             # if save_match:
-#             #     method_kwargs["save_path"] = save_match.group(1)
-#             save_path = save_match.group(1) if save_match else None
+            # if save_match:
+            #     method_kwargs["save_path"] = save_match.group(1)
+            save_path = save_match.group(1) if save_match else None
             
-#             # Parse roi parameter
-#             roi_match = re.search(r'roi=([^\s]+)', full_remaining)
-#             if roi_match:
-#                 method_kwargs["roi_name"] = roi_match.group(1)
+            # Parse roi parameter
+            roi_match = re.search(r'roi=([^\s]+)', full_remaining)
+            if roi_match:
+                method_kwargs["roi_name"] = roi_match.group(1)
             
-#             # Set positional arguments
-#             method_args = [motor, start, finish]
+            # Set positional arguments
+            method_args = [motor, start, finish]
             
-#         elif cmd == "ca" or cmd == "or0" or cmd == "or1" or cmd == "ubr":
-#             if len(args) != 3:
-#                 return f"Usage: {cmd} [H] [K] [L]"
+        elif cmd == "ca" or cmd == "or0" or cmd == "or1" or cmd == "ubr":
+            if len(args) != 3:
+                return f"Usage: {cmd} [H] [K] [L]"
             
-#             try:
-#                 h = float(args[0])
-#                 k = float(args[1])
-#                 l = float(args[2])
-#             except ValueError:
-#                 return f"Error: H, K, L must be numbers"
+            try:
+                h = float(args[0])
+                k = float(args[1])
+                l = float(args[2])
+            except ValueError:
+                return f"Error: H, K, L must be numbers"
             
-#             method_args = [h, k, l]
+            method_args = [h, k, l]
             
-#         elif cmd == "freeze":
-#             if len(args) != 2:
-#                 return f"Usage: freeze [motor] [angle]"
+        elif cmd == "freeze":
+            if len(args) != 2:
+                return f"Usage: freeze [motor] [angle]"
             
-#             motor = args[0]
-#             try:
-#                 angle = float(args[1])
-#             except ValueError:
-#                 return f"Error: Angle must be a number, got '{args[1]}'"
+            motor = args[0]
+            try:
+                angle = float(args[1])
+            except ValueError:
+                return f"Error: Angle must be a number, got '{args[1]}'"
             
-#             method_args = [motor, angle]
+            method_args = [motor, angle]
             
-#         elif cmd == "unfreeze":
-#             if len(args) != 1:
-#                 return f"Usage: unfreeze [motor]"
+        elif cmd == "unfreeze":
+            if len(args) != 1:
+                return f"Usage: unfreeze [motor]"
             
-#             motor = args[0]
+            motor = args[0]
             
-#             method_args = [motor]
+            method_args = [motor]
             
-#         elif cmd == "setlat":
-#             if len(args) != 6:
-#                 return f"Usage: setlat [a] [b] [c] [alpha] [beta] [gamma]"
+        elif cmd == "setlat":
+            if len(args) != 6:
+                return f"Usage: setlat [a] [b] [c] [alpha] [beta] [gamma]"
             
-#             try:
-#                 a = float(args[0])
-#                 b = float(args[1])
-#                 c = float(args[2])
-#                 alpha = float(args[3])
-#                 beta = float(args[4])
-#                 gamma = float(args[5])
-#             except ValueError:
-#                 return f"Error: Lattice parameters must be numbers"
+            try:
+                a = float(args[0])
+                b = float(args[1])
+                c = float(args[2])
+                alpha = float(args[3])
+                beta = float(args[4])
+                gamma = float(args[5])
+            except ValueError:
+                return f"Error: Lattice parameters must be numbers"
             
-#             method_args = [a, b, c, alpha, beta, gamma]
+            method_args = [a, b, c, alpha, beta, gamma]
             
-#         elif cmd == "wh":
-#             # These commands take no arguments
-#             pass
+        elif cmd == "wh":
+            # These commands take no arguments
+            pass
             
-#         else:
-#             # Generic method handling for unrecognized commands
-#             # Convert all arguments to the appropriate type if possible
-#             for arg in args:
-#                 try:
-#                     # Try to convert to int or float if it looks like a number
-#                     if arg.isdigit():
-#                         method_args.append(int(arg))
-#                     elif arg.replace('.', '', 1).isdigit() and arg.count('.') <= 1:
-#                         method_args.append(float(arg))
-#                     else:
-#                         method_args.append(arg)
-#                 except:
-#                     method_args.append(arg)
+        else:
+            # Generic method handling for unrecognized commands
+            # Convert all arguments to the appropriate type if possible
+            for arg in args:
+                try:
+                    # Try to convert to int or float if it looks like a number
+                    if arg.isdigit():
+                        method_args.append(int(arg))
+                    elif arg.replace('.', '', 1).isdigit() and arg.count('.') <= 1:
+                        method_args.append(float(arg))
+                    else:
+                        method_args.append(arg)
+                except:
+                    method_args.append(arg)
         
-#         # Check if the method exists on the object
-#         if not hasattr(obj, cmd):
-#             return f"Unknown command: {cmd}. Type 'help' to see available commands."
+        # Check if the method exists on the object
+        if not hasattr(obj, cmd):
+            return f"Unknown command: {cmd}. Type 'help' to see available commands."
         
-#         # Get the method
-#         method = getattr(obj, cmd)
+        # Get the method
+        method = getattr(obj, cmd)
         
-#         # Call the method with the appropriate arguments
-#         result = method(*method_args, **method_kwargs)
+        # Call the method with the appropriate arguments
+        result = method(*method_args, **method_kwargs)
         
-#         # Process the result based on its type
-#         if isinstance(result, dict):
+        # Process the result based on its type
+        if isinstance(result, dict):
             
-#             # process pstart result to create an image
-#             if "image" in result:
-#                 image_data = result["image"]
+            # process pstart result to create an image
+            if "image" in result:
+                image_data = result["image"]
                     
-#                 # Create a figure with the right size
-#                 height, width = image_data.shape
-#                 figsize = (8, 8)  # Standard size for better visibility
+                # Create a figure with the right size
+                height, width = image_data.shape
+                figsize = (8, 8)  # Standard size for better visibility
                 
-#                 # Create the plot
-#                 fig, ax = plt.subplots(figsize=figsize)
-#                 im = ax.imshow(image_data, cmap=cm.get_cmap(method_kwargs.get('colormap', 'viridis')))
-#                 ax.vlines([image_data.shape[1]//2], 0, image_data.shape[1], colors='w', linestyles='dotted')
-#                 ax.hlines([image_data.shape[0]//2], 0, image_data.shape[0], colors='w', linestyles='dotted')
-#                 if hasattr(obj, 'rois'):
-#                     for i_roi, (roi_name, roi) in enumerate(obj.rois.items()):
-#                         ax.add_patch(plt.Rectangle((roi.roi_x_min, roi.roi_z_min), 
-#                                                     roi.roi_x_max - roi.roi_x_min, 
-#                                                     roi.roi_z_max - roi.roi_z_min, 
-#                                                     edgecolor=f'C{i_roi}', facecolor='none', linestyle='dashed'))
-#                     # ax.vlines([obj.roi.roi_z_min, obj.roi.roi_z_max], obj.roi.roi_x_min, obj.roi.roi_x_max, colors='r', linestyles='dashed')
-#                     # ax.hlines([obj.roi.roi_x_min, obj.roi.roi_x_max], obj.roi.roi_z_min, obj.roi.roi_z_max, colors='r', linestyles='dashed')
+                # Create the plot
+                fig, ax = plt.subplots(figsize=figsize)
+                im = ax.imshow(image_data, cmap=cm.get_cmap(method_kwargs.get('colormap', 'viridis')))
+                ax.vlines([image_data.shape[1]//2], 0, image_data.shape[1], colors='w', linestyles='dotted')
+                ax.hlines([image_data.shape[0]//2], 0, image_data.shape[0], colors='w', linestyles='dotted')
+                if hasattr(obj, 'rois'):
+                    for i_roi, (roi_name, roi) in enumerate(obj.rois.items()):
+                        ax.add_patch(plt.Rectangle((roi.roi_x_min, roi.roi_z_min), 
+                                                    roi.roi_x_max - roi.roi_x_min, 
+                                                    roi.roi_z_max - roi.roi_z_min, 
+                                                    edgecolor=f'C{i_roi}', facecolor='none', linestyle='dashed'))
+                    # ax.vlines([obj.roi.roi_z_min, obj.roi.roi_z_max], obj.roi.roi_x_min, obj.roi.roi_x_max, colors='r', linestyles='dashed')
+                    # ax.hlines([obj.roi.roi_x_min, obj.roi.roi_x_max], obj.roi.roi_z_min, obj.roi.roi_z_max, colors='r', linestyles='dashed')
                 
-#                 # Remove axis labels and ticks for cleaner look
-#                 ax.set_xticks([])
-#                 ax.set_yticks([])
+                # Remove axis labels and ticks for cleaner look
+                ax.set_xticks([])
+                ax.set_yticks([])
                 
-#                 # Save to file if requested
-#                 if save_path is not None:
-#                     # Ensure the directory exists
-#                     save_dir = os.path.dirname(save_path)
-#                     if save_dir and not os.path.exists(save_dir):
-#                         os.makedirs(save_dir)
+                # Save to file if requested
+                if save_path is not None:
+                    # Ensure the directory exists
+                    save_dir = os.path.dirname(save_path)
+                    if save_dir and not os.path.exists(save_dir):
+                        os.makedirs(save_dir)
                         
-#                     # Save the figure
-#                     fig.savefig(save_path, bbox_inches='tight', dpi=150)
+                    # Save the figure
+                    fig.savefig(save_path, bbox_inches='tight', dpi=150)
                 
-#                 # Convert to PNG for returning
-#                 buf = io.BytesIO()
-#                 fig.savefig(buf, format='png', bbox_inches='tight')
-#                 plt.close(fig)
-#                 buf.seek(0)
+                # Convert to PNG for returning
+                buf = io.BytesIO()
+                fig.savefig(buf, format='png', bbox_inches='tight')
+                plt.close(fig)
+                buf.seek(0)
                 
-#                 # Get the PNG data
-#                 png_data = buf.getvalue()
+                # Get the PNG data
+                png_data = buf.getvalue()
                 
-#                 result = Image(data=png_data, format="png")
+                result = Image(data=png_data, format="png")
 
-#             # process dscan result to create a plot
-#             elif 'scan_details' in result and result['scan_details'] is not None:
+            # process dscan result to create a plot
+            elif 'scan_details' in result and result['scan_details'] is not None:
                 
-#                 scan_details = result['scan_details']
+                scan_details = result['scan_details']
 
-#                 # Extract scan data
-#                 scan_params = scan_details.get('scan_params')
-#                 scan_results = scan_details.get('scan_results')
-#                 param_name = scan_details.get('param_name', 'Parameter')
+                # Extract scan data
+                scan_params = scan_details.get('scan_params')
+                scan_results = scan_details.get('scan_results')
+                param_name = scan_details.get('param_name', 'Parameter')
                 
-#                 # Check if fitting was performed
-#                 fit_type = scan_details.get('fit_type', None)
-#                 fit_params = scan_details.get('fit_params', None)
+                # Check if fitting was performed
+                fit_type = scan_details.get('fit_type', None)
+                fit_params = scan_details.get('fit_params', None)
                 
-#                 num_rois = len(scan_results)
-#                 # Create figure
-#                 fig = plt.figure(figsize=(6.4, 4.8 * num_rois))
-#                 axes = fig.subplots(num_rois, 1)
-#                 for i_roi, roi_name in enumerate(scan_results.keys()):
-#                     ax = axes[i_roi] if num_rois > 1 else axes
-#                     # Set plot labels and title
-#                     ax.set_xlabel(param_name)
-#                     ax.set_ylabel('Intensity')
+                num_rows = len(scan_results)
+                # Create figure
+                fig = plt.figure(figsize=(6.4, 4.8 * num_rows))
+                axes = fig.subplots(num_rows, 1)
+                for i_roi, roi_name in enumerate(scan_results.keys()):
+                    ax = axes[i_roi] if num_rows > 1 else axes
+                    # Set plot labels and title
+                    ax.set_xlabel(param_name)
+                    ax.set_ylabel('Intensity')
                     
-#                     # plt.grid(True, alpha=0.3)
-#                     # plt.legend()
-#                     # Plot data points
+                    # plt.grid(True, alpha=0.3)
+                    # plt.legend()
+                    # Plot data points
                     
-#                     ax.scatter(scan_params, scan_results[roi_name], 
-#                                 color=f'C{i_roi}', label='Data points')
+                    ax.scatter(scan_params, scan_results[roi_name], 
+                                color=f'C{i_roi}', label='Data points')
                     
-#                     # Plot fit if available
-#                     if fit_params and fit_type:
-#                         # Try to import fitting functions
-#                         try:
-#                             from llm4xray.xrayexpt.experiment_spec_utils import gaussian, lorentzian
-#                         except ImportError:
-#                             # Define locally if import fails
-#                             def gaussian(x, a, x0, sigma, offset=0):
-#                                 return a * np.exp(-(x - x0)**2 / (2 * sigma**2)) + offset
+                    # Plot fit if available
+                    if fit_params and fit_type:
+                        # Try to import fitting functions
+                        try:
+                            from llm4xray.xrayexpt.experiment_spec_utils import gaussian, lorentzian
+                        except ImportError:
+                            # Define locally if import fails
+                            def gaussian(x, a, x0, sigma, offset=0):
+                                return a * np.exp(-(x - x0)**2 / (2 * sigma**2)) + offset
 
-#                             def lorentzian(x, a, x0, gamma, offset=0):
-#                                 return a * gamma**2 / ((x - x0)**2 + gamma**2) + offset
+                            def lorentzian(x, a, x0, gamma, offset=0):
+                                return a * gamma**2 / ((x - x0)**2 + gamma**2) + offset
 
-#                         # Create smooth curve for plotting
-#                         x_smooth = np.linspace(min(scan_params), max(scan_params), 500)
+                        # Create smooth curve for plotting
+                        x_smooth = np.linspace(min(scan_params), max(scan_params), 500)
                         
-#                         # Plot appropriate curve based on fit type
-#                         if fit_type == 'gaussian':
-#                             y_fit = gaussian(x_smooth, 
-#                                             fit_params[roi_name]['a'], 
-#                                             fit_params[roi_name]['x0'], 
-#                                             fit_params[roi_name]['sigma'], 
-#                                             fit_params[roi_name]['offset'])
-#                             ax.plot(x_smooth, y_fit, c=f'C{i_roi}', linestyle='-', 
-#                                     label=f'Gaussian fit (center={fit_params[roi_name]["x0"]:.4f})')
-#                         elif fit_type == 'lorentzian':
-#                             y_fit = lorentzian(x_smooth, 
-#                                             fit_params[roi_name]['a'], 
-#                                             fit_params[roi_name]['x0'], 
-#                                             fit_params[roi_name]['gamma'], 
-#                                             fit_params[roi_name]['offset'])
-#                             ax.plot(x_smooth, y_fit, c=f'C{i_roi}', linestyle='-', 
-#                                     label=f'Lorentzian fit (center={fit_params[roi_name]["x0"]:.4f})')
+                        # Plot appropriate curve based on fit type
+                        if fit_type == 'gaussian':
+                            y_fit = gaussian(x_smooth, 
+                                            fit_params[roi_name]['a'], 
+                                            fit_params[roi_name]['x0'], 
+                                            fit_params[roi_name]['sigma'], 
+                                            fit_params[roi_name]['offset'])
+                            ax.plot(x_smooth, y_fit, c=f'C{i_roi}', linestyle='-', 
+                                    label=f'Gaussian fit (center={fit_params[roi_name]["x0"]:.4f})')
+                        elif fit_type == 'lorentzian':
+                            y_fit = lorentzian(x_smooth, 
+                                            fit_params[roi_name]['a'], 
+                                            fit_params[roi_name]['x0'], 
+                                            fit_params[roi_name]['gamma'], 
+                                            fit_params[roi_name]['offset'])
+                            ax.plot(x_smooth, y_fit, c=f'C{i_roi}', linestyle='-', 
+                                    label=f'Lorentzian fit (center={fit_params[roi_name]["x0"]:.4f})')
                         
-#                         # Add peak position indicator
-#                         # plt.axvline(x=fit_params[roi_name]['x0'], color=f'C{i_roi}', linestyle='--', alpha=0.7)
-#                         ax.vlines([fit_params[roi_name]['x0']],
-#                                   ymin=min(scan_results[roi_name]), 
-#                                   ymax=max(scan_results[roi_name]), 
-#                                   colors=f'C{i_roi}', linestyles='--', alpha=0.7)
+                        # Add peak position indicator
+                        # plt.axvline(x=fit_params[roi_name]['x0'], color=f'C{i_roi}', linestyle='--', alpha=0.7)
+                        ax.vlines([fit_params[roi_name]['x0']],
+                                  ymin=min(scan_results[roi_name]), 
+                                  ymax=max(scan_results[roi_name]), 
+                                  colors=f'C{i_roi}', linestyles='--', alpha=0.7)
                         
-#                         try:
-#                             ax.set_title(f'ROI: {roi_name}; Center: {fit_params[roi_name]["x0"]:.4f} ± {fit_params[roi_name]["rel_errors"][1]:.4f}')
-#                         except (KeyError, IndexError):
-#                             pass
+                        try:
+                            ax.set_title(f'ROI: {roi_name}; Center: {fit_params[roi_name]["x0"]:.4f} ± {fit_params[roi_name]["rel_errors"][1]:.4f}')
+                        except (KeyError, IndexError):
+                            pass
                         
-#                         # # Add fit quality info if available
-#                         # if 'snr' in fit_params[roi_name] and 'rel_errors' in fit_params[roi_name] and len(fit_params[roi_name]['rel_errors']) > 1:
-#                         #     # Better text formatting and styling
-#                         #     # text_color = '#005500'  # Darker green for better contrast
-#                         #     text_color = f'C{i_roi}'
-#                         #     box_props = dict(
-#                         #         boxstyle='round,pad=0.5',
-#                         #         facecolor='#f8f8f8',  # Light gray background
-#                         #         alpha=0.9,
-#                         #         edgecolor='#cccccc',  # Light gray border
-#                         #         linewidth=1
-#                         #     )
+                        # # Add fit quality info if available
+                        # if 'snr' in fit_params[roi_name] and 'rel_errors' in fit_params[roi_name] and len(fit_params[roi_name]['rel_errors']) > 1:
+                        #     # Better text formatting and styling
+                        #     # text_color = '#005500'  # Darker green for better contrast
+                        #     text_color = f'C{i_roi}'
+                        #     box_props = dict(
+                        #         boxstyle='round,pad=0.5',
+                        #         facecolor='#f8f8f8',  # Light gray background
+                        #         alpha=0.9,
+                        #         edgecolor='#cccccc',  # Light gray border
+                        #         linewidth=1
+                        #     )
                             
-#                         #     # Format the text in a more organized way
-#                         #     fit_info = (
-#                         #         f"Fit Metrics for ROI {roi_name}:\n"
-#                         #         f"SNR: {fit_params[roi_name]['snr']:.3E}\n"
-#                         #         f"Center: {fit_params[roi_name]['x0']:.4f} ± {fit_params[roi_name]['x0']*fit_params[roi_name]['rel_errors'][1]:.4f}\n"
-#                         #         f"Rel. Error: {fit_params[roi_name]['rel_errors'][1]:.2%}\n\n" 
-#                         #     )
+                        #     # Format the text in a more organized way
+                        #     fit_info = (
+                        #         f"Fit Metrics for ROI {roi_name}:\n"
+                        #         f"SNR: {fit_params[roi_name]['snr']:.3E}\n"
+                        #         f"Center: {fit_params[roi_name]['x0']:.4f} ± {fit_params[roi_name]['x0']*fit_params[roi_name]['rel_errors'][1]:.4f}\n"
+                        #         f"Rel. Error: {fit_params[roi_name]['rel_errors'][1]:.2%}\n\n" 
+                        #     )
                             
-#                         #     ax.text(1.05, 0.95, fit_info, 
-#                         #             horizontalalignment='left',
-#                         #             verticalalignment='top',
-#                         #             transform=plt.gca().transAxes, 
-#                         #             color=text_color,
-#                         #             fontsize=9,
-#                         #             family='monospace',
-#                         #             bbox=box_props)
+                        #     ax.text(1.05, 0.95, fit_info, 
+                        #             horizontalalignment='left',
+                        #             verticalalignment='top',
+                        #             transform=plt.gca().transAxes, 
+                        #             color=text_color,
+                        #             fontsize=9,
+                        #             family='monospace',
+                        #             bbox=box_props)
                 
                 
-#                 # Save to file if requested
-#                 if save_path is not None:
-#                     save_dir = os.path.dirname(save_path)
-#                     if save_dir and not os.path.exists(save_dir):
-#                         os.makedirs(save_dir)
+                # Save to file if requested
+                if save_path is not None:
+                    save_dir = os.path.dirname(save_path)
+                    if save_dir and not os.path.exists(save_dir):
+                        os.makedirs(save_dir)
                         
-#                     plt.savefig(save_path, bbox_inches='tight', dpi=150)
+                    plt.savefig(save_path, bbox_inches='tight', dpi=150)
                 
-#                 # Convert plot to image format that LLM can understand
-#                 buf = io.BytesIO()
-#                 plt.savefig(buf, format='png', bbox_inches='tight', dpi=150)
-#                 plt.close()
-#                 buf.seek(0)
+                # Convert plot to image format that LLM can understand
+                buf = io.BytesIO()
+                plt.savefig(buf, format='png', bbox_inches='tight', dpi=150)
+                plt.close()
+                buf.seek(0)
                 
-#                 # Get the PNG data
-#                 png_data = buf.getvalue()
-#                 result = Image(data=png_data, format="png")
+                # Get the PNG data
+                png_data = buf.getvalue()
+                result = Image(data=png_data, format="png")
 
-#         return result
+        return result
         
     
-#     except Exception as e:
-#         import traceback
-#         error_traceback = traceback.format_exc()
-#         return f"Error executing command '{command}' on object '{object_name}': {e}\n\nTraceback:\n{error_traceback}"
+    except Exception as e:
+        import traceback
+        error_traceback = traceback.format_exc()
+        return f"Error executing command '{command}' on object '{object_name}': {e}\n\nTraceback:\n{error_traceback}"
 
 
 # Tool to get object information

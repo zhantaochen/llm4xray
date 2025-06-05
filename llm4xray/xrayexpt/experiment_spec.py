@@ -1051,7 +1051,7 @@ class XrayExperimentSPEC:
                         if isinstance(value, (int, float)) and not isinstance(value, bool):
                             result["details"]["motor_positions"][motor] = value
                             # Use existing umv method to actually move the motor
-                            self.umv(motor, value)
+                            self.umv({motor: value})
                     
                     # Include pseudo angles in the result
                     if pseudo_angles:
