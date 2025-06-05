@@ -237,9 +237,14 @@ class XRDCalculator(AbstractDiffractionPatternCalculator):
                 # position factor exp(2j * pi * g.r and occupancies).
                 # Vectorized computation.
                 f_hkl = np.sum(fs * occus * np.exp(2j * np.pi * g_dot_r) * dw_correction)
-
+                
                 # Lorentz polarization correction for hkl
-                lorentz_factor = (1 + math.cos(2 * theta) ** 2) / (math.sin(theta) ** 2 * math.cos(theta))
+                #polarization_factor = (1 + np.cos(2 * theta) ** 2)/2 #Lab source
+                #polarization_factor = np.cos(2 * theta) ** 2 #Synchrotron source - polarization parallel to scattering plane
+                polarization_factor = 1 #Synchrotron source - polarization perpendicular to scattering plane
+                #lorentz_factor = 1 / (np.sin(theta) ** 2 * np.cos(theta)) #Powder sample
+                lorentz_factor = 1 / np.sin(theta) ** 2 #Single-crystalline sample
+                lorentz_factor = lorentz_factor * polarization_factor
 
                 # Intensity for hkl is modulus square of structure factor
                 i_hkl = (f_hkl * f_hkl.conjugate()).real
