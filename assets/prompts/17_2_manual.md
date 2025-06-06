@@ -223,6 +223,20 @@ Available options are listed below:
             - Move `phi` to -45 degrees: `umv phi -45.0`
             - Move `eta` and `phi` simultaneously: either `umv phi -45.0 eta 10.5` or `umv eta 10.5 phi -45.0` does the same
 
+    - To display motor limits as well as current motor positions, use the following command:
+        - `wm`
+        - This command takes no additional parameters
+        - It shows the current motor angles (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`) as well as their limits
+        - Example information:
+            ```
+                                del         eta         chi         phi          nu          mu
+            User
+            High                55.00000    32.95000   185.00000    46.00000    29.00000     0.50000 
+            Current             40.90038     4.66642    90.00000  -111.00000     0.00000     0.00000 
+            Low                 -1.00000    -4.00000    85.00000  -190.00000   -13.00000    -0.50000 
+            ```
+
+
     - To display current motor positions and reciprocal space coordinates with the following syntax:
         - `wh`
         - This command takes no additional parameters
