@@ -373,6 +373,7 @@ class CompositeXRDCalculator(torch.nn.Module):
         self.ewald_sphere_radius = 1 / self.wavelength
         
         self.xrd_peaks = calculators[0].xrd_peaks
+        self.structure = calculators[0].structure
     
     def forward(self, q_points):
         total_intensity = 0

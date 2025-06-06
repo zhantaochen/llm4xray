@@ -380,57 +380,6 @@ def read_and_plot_spec(
         }
 
 
-# @mcp.tool()
-# def list_spec_scans(
-#     spec_file_path: str,
-#     ctx: Context = None
-# ) -> Dict[str, Any]:
-#     """
-#     List all available scans in a SPEC file with their metadata.
-    
-#     Args:
-#         spec_file_path (str): Path to the SPEC file
-#         ctx (Context): MCP tool context
-    
-#     Returns:
-#         dict: Dictionary containing scan information
-#     """
-    
-#     try:
-#         if not os.path.exists(spec_file_path):
-#             raise FileNotFoundError(f"SPEC file not found: {spec_file_path}")
-        
-#         spec_file = SpecFile(str(spec_file_path))
-        
-#         scans_info = []
-#         for i, scan in enumerate(spec_file):
-#             scan_info = {
-#                 "scan_index": i,
-#                 "scan_number": i + 1,  # 1-indexed
-#                 "command": scan.scan_header_dict.get('S', 'Unknown'),
-#                 "labels": scan.labels,
-#                 "motor_names": scan.motor_names,
-#                 "data_shape": scan.data.shape if hasattr(scan, 'data') else None,
-#             }
-#             scans_info.append(scan_info)
-        
-#         return {
-#             "status": "success",
-#             "spec_file_path": spec_file_path,
-#             "total_scans": len(scans_info),
-#             "scans": scans_info,
-#             "message": f"Found {len(scans_info)} scans in {os.path.basename(spec_file_path)}"
-#         }
-        
-#     except Exception as e:
-#         return {
-#             "status": "error",
-#             "spec_file_path": spec_file_path,
-#             "error": str(e),
-#             "error_type": type(e).__name__,
-#             "message": f"Failed to list SPEC scans: {str(e)}"
-#         }
-
 from silx.io.specfile import SpecFile
 def _get_from_spec_file(fname, scan_number, cols):
     """Extract data from SPEC file."""
@@ -1002,6 +951,7 @@ Available commands:
 - or1 [H] [K] [L]: Set current position as secondary orientation reflection
 - ubr [H] [K] [L]: Move to HKL while updating screen
 - wh: Show motor angles and reciprocal space coordinates
+- wm: Show motor limits
 - help: Show this help message
 
 Example usage:
@@ -1184,7 +1134,7 @@ Example usage:
             
             method_args = [a, b, c, alpha, beta, gamma]
             
-        elif cmd == "wh":
+        elif cmd == "wh" or cmd == "wm":
             # These commands take no arguments
             pass
             

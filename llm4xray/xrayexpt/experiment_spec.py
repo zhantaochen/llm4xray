@@ -538,6 +538,8 @@ class XrayExperimentSPEC:
         # Combine them with proper section headers
         combined_info = "# XRD Analysis Results\n\n"
         
+        combined_info += f"Incident X-ray wavelength: {self.beam.wavelength:.4f} Angstrom\n"
+        
         # Add sample structure section
         combined_info += "## Sample Structure Information\n"
         combined_info += "```\n" + sample_info + "\n```\n\n"
@@ -557,7 +559,7 @@ class XrayExperimentSPEC:
         
         return combined_info
     
-    def list_peaks(self, sort_by='intensity', ascending=False, max_rows=100, precision=4, include_rel_angle=True):
+    def list_peaks_deprecated(self, sort_by='intensity', ascending=False, max_rows=100, precision=4, include_rel_angle=True):
         """
         Convert a pandas DataFrame of available peaks to a markdown table string, with sorting options.
         
@@ -583,6 +585,9 @@ class XrayExperimentSPEC:
         else:
             def calculate_theta_rel_angle(row):
                 hkl = row.hkl[0]
+                # loop over all hkl indices in the row
+                # reject anything that gives negative theta-rel_angle
+                # reject anything that violates the limit of eta
                 rel_angle = self.calculate_relative_angle(hkl, self.diffractometer_params['n_phi'])
                 theta = row.tth/2
                 return theta - rel_angle
@@ -599,6 +604,68 @@ class XrayExperimentSPEC:
 
         return peak_info
 
+
+    def list_peaks(self, sort_by='intensity', ascending=False, max_rows=100, precision=4):
+        """
+        Convert a pandas DataFrame of available peaks to a markdown table string, with sorting options.
+        
+        Parameters:
+        -----------
+        sort_by : str, default='none'
+            Column to sort by. Common options are 'intensity' or 'tth'.
+        ascending : bool, default=False
+            Sort in ascending order if True, descending if False.
+        max_rows : int, optional
+            Maximum number of rows to include in the markdown table.
+        precision : int, optional
+            Maximum precision for float values.
+            
+        Returns:
+        --------
+        str
+            Markdown formatted table string with available structural peak information.
+        """
+        df = self.xrd_calc.xrd_peaks.copy()
+        
+        extended_rows = []
+        idx_name = 0
+        group_id = 0  # This will be our "equivalence group" identifier
+
+        for idx, row_df in self.xrd_calc.xrd_peaks.iterrows():
+            group_members_added = False  # Flag to track if any group members were added
+            
+            for _hkl in row_df.hkl:
+                rel_angle = self.calculate_relative_angle(_hkl, self.diffractometer_params['n_phi'])
+                theta_minus_rel_angle = row_df.tth/2 - rel_angle
+                if theta_minus_rel_angle < 0:
+                    continue
+                    
+                # If we get here, we're adding a peak
+                extended_row = row_df.copy().drop('hkl')
+                extended_row['hkl'] = _hkl
+                extended_row['equivalent_group'] = group_id  # Add the group identifier
+                extended_row['theta_minus_rel_angle'] = theta_minus_rel_angle
+                extended_row.name = idx_name
+                extended_rows.append(extended_row)
+                idx_name += 1
+                group_members_added = True  # Set flag that we added at least one member
+            
+            # Only increment group_id if at least one member was added
+            if group_members_added:
+                group_id += 1
+
+        # Create DataFrame
+        df_extended = pd.DataFrame(extended_rows)
+
+        peak_info = df_to_llm_friendly_format(
+            df_extended,
+            sort_by=sort_by,
+            ascending=ascending,
+            max_rows=max_rows,
+            precision=precision,
+        )
+
+        return peak_info
     
     def calculate_relative_angle(self, hkl, surface_normal=(0,0,1)):
         """
@@ -1077,38 +1144,61 @@ class XrayExperimentSPEC:
             result["details"]["error"] = str(e)
             return result
         
-    # def uplat(self,):
-    #     """
-    #     Update the lattice estimations based on the current UB matrix.
-
-    #     Returns:
-    #         dict: A dictionary containing self, success status, and message
-    #     """
-
-    #     if self.ubcalc.UB is None or self.ubcalc.U is None:
-    #         message = "UB or U matrix is not calculated yet. Please calculate it using the calc_ub method first."
-    #         success = False
-    #     else:
-    #         try:
-    #             # Get the UB matrix
-    #             ub_matrix = self.ubcalc.UB
-    #             # Get the U matrix
-    #             u_matrix = self.ubcalc.U
-
-    #             b_matrix = u_matrix.T @ ub_matrix
+        
+    def wm(self):
+        """
+        Return a string displaying the current motor positions and ranges.
+        Shows the current motor positions along with their high and low limits.
+        
+        Returns:
+            str: Formatted string showing motor positions and ranges
+        """
+        # Define the motors to display
+        motors = ['del', 'eta', 'chi', 'phi', 'nu', 'mu']
+        
+        # Initialize the result string
+        result = []
+        
+        # First row - motor names
+        header = "                 "
+        for motor in motors:
+            header += f"{motor:>12}"
+        result.append(header)
+        
+        # Current positions and ranges
+        rows = ["User", " High", " Current", " Low"]
+        values = [
+            [
+            self.diffractometer.diff_status.delta_range[1], self.diffractometer.diff_status.eta_range[1], self.diffractometer.diff_status.chi_range[1], 
+            self.diffractometer.diff_status.phi_range[1], self.diffractometer.diff_status.nu_range[1], self.diffractometer.diff_status.mu_range[1]],
+            [
+            self.diffractometer.diff_status.delta, self.diffractometer.diff_status.eta, self.diffractometer.diff_status.chi, 
+            self.diffractometer.diff_status.phi, self.diffractometer.diff_status.nu, self.diffractometer.diff_status.mu],
+            [
+            self.diffractometer.diff_status.delta_range[0], self.diffractometer.diff_status.eta_range[0], self.diffractometer.diff_status.chi_range[0], 
+            self.diffractometer.diff_status.phi_range[0], self.diffractometer.diff_status.nu_range[0], self.diffractometer.diff_status.mu_range[0]]
+        ]
+        
+        # Build each row as a string
+        for i, row_name in enumerate(rows):
+            # For the "User" row, just add the label
+            if row_name == "User":
+                result.append(f"{row_name}")
+                continue
                 
-    #             # Update the sample structure with the new lattice parameters
-    #             self.sample.structure.lattice = Lattice.from_matrix(b_matrix).reciprocal_lattice.copy()
-                
-    #             message = "Lattice parameters updated based on UB matrix."
-    #             success = True
-    #         except Exception as e:
-    #             message = f"Error updating lattice parameters: {str(e)}"
-    #             success = False
-
-    #     output = {
-    #         # "object": self,            # The updated experiment object
-    #         "success": success,     # Whether the operation was successful 
-    #         "message": message,
-    #     }
-    #     return output
+            # For other rows, build the values string
+            row_str = f"{row_name:<18}"
+            for j, motor in enumerate(motors):
+                value = values[i-1][j]  # Adjust index since we skipped User row in values
+                # Format floating point numbers with appropriate precision
+                if isinstance(value, float):
+                    row_str += f"{float(value):>11.5f} "
+                else:
+                    row_str += f"{value:^10}"
+            result.append(row_str)
+        
+        # Add empty line at the end for better readability
+        result.append("")
+        
+        # Join all lines into a single string and return
+        return "\n".join(result)

@@ -1,7 +1,7 @@
-name: demo_expt_Co3Sn2S2
+name: ssrl_172_Co3Sn2S2
 
 beam:
-  energy: 7.5 # keV
+  energy: 14.0 # keV
   flux: 1e9
   size: 0.2 # mm of FWHM
 
@@ -40,7 +40,12 @@ diffractometer:
   delta: 0.0
   nu: 0.0
 
-  # phi_range: [-0.1, 0.1]
+  delta_range: [-1.0, 55.0]
+  eta_range: [-4.0, 32.95]
+  chi_range: [85.0, 185.0]
+  phi_range: [-190.0, 46.0]
+  nu_range: [-13.0, 29.0]
+  mu_range: [-0.5, 0.5]
 
   # beam stop
   beam_stop_radius: 3.0 # mm
