@@ -157,6 +157,50 @@ You may use the MCP tool `call_method` to make use of the `expt.get_sample_infor
             "store_as": "Name to store the optimized lattice parameters under (optional)"
         },
         "returns": "Detailed optimization results including original vs optimized parameters, d-spacing calculations, and optimization statistics"
+    },
+    "read_log": {
+        "description": "Read the last N lines from a log file in a safe, read-only manner.",
+        "parameters": {
+            "log_file_path": "Path to the log file. If not provided, uses PROJECT_ROOT/log/logfile.log",
+            "lines": "Number of lines to read from the end of the file (default: 10)"
+        },
+        "returns": "Dictionary containing the log lines and metadata"
+    },
+    "explore_directory": {
+        "description": "A user-friendly tool to explore directory contents with file metadata.",
+        "parameters": {
+            "directory_path": "Path to directory to explore. Default is PROJECT_ROOT.",
+            "max_depth": "How deep to go into subdirectories (default: 2).",
+            "include_hidden": "Whether to show hidden files/directories (default: False).",
+            "sort_by": "Sort files by: 'name', 'size', 'time', or 'type' (default: 'name').",
+            "file_pattern": "Only show files matching this pattern (e.g., '*.raw').",
+            "show_recent": "Whether to include a section showing the most recent files (default: True)."
+        },
+        "returns": "Formatted report of directory contents."
+    },
+    "read_and_plot_image": {
+        "description": "Read an image file and create a matplotlib plot.",
+        "parameters": {
+            "image_path": "Path to the image file",
+            "figsize": "Figure size as (width, height) in inches (default: (14, 3))",
+            "dpi": "DPI for the output image (default: 300)",
+            "remove_axes": "Whether to remove axis ticks and labels (default: True)"
+        },
+        "returns": "PNG of the detector image"
+    },
+    "read_and_plot_spec": {
+        "description": "Read SPEC file data, optionally fit curves, and create plots.",
+        "parameters": {
+            "spec_file_path": "Path to the SPEC file",
+            "scan_number": "Scan number to read (1-indexed for int)",
+            "x_column": "Name of the x-axis column",
+            "y_columns": "Name(s) of y-axis column(s) (default: 'pd8')",
+            "fit_type": "Type of fit ('gaussian', 'lorentzian', or None)",
+            "figsize": "Figure size as (width, height) in inches (default: (6.4, 4.8))",
+            "dpi": "DPI for the output image (default: 300)",
+            "save_path": "Path to save the plot (optional)"
+        },
+        "returns": "PNG of the data plot with optional fit curves"
     }
 }
 ```

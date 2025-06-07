@@ -26,6 +26,11 @@ from mcp.server.sse import SseServerTransport
 import uvicorn
 
 from llm4xray.mcp.log_helpers import read_log_lines
+from llm4xray.mcp.mcp_helpers import (
+    list_directory_contents,
+    format_directory_report,
+    find_recent_files
+)
 
 # Add the directory containing xrayexpt_spec.py to the Python path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -74,6 +79,79 @@ def get_module_functions(module):
                 functions[name] = obj
     return functions
 
+@mcp.tool()
+def explore_directory(
+    directory_path: Optional[str] = None,
+    max_depth: int = 2,
+    include_hidden: bool = False,
+    sort_by: str = 'name',
+    file_pattern: Optional[str] = None,
+    show_recent: bool = True,
+    ctx: Context = None
+) -> str:
+    """
+    A user-friendly tool to explore directory contents with file metadata.
+    
+    Args:
+        directory_path (str, optional): Path to directory to explore. Default is PROJECT_ROOT.
+        max_depth (int): How deep to go into subdirectories (default: 2).
+        include_hidden (bool): Whether to show hidden files/directories (default: False).
+        sort_by (str): Sort files by: 'name', 'size', 'time', or 'type' (default: 'name').
+        file_pattern (str, optional): Only show files matching this pattern (e.g., '*.raw').
+        show_recent (bool): Whether to include a section showing the most recent files (default: True).
+        ctx (Context): MCP tool context
+    
+    Returns:
+        str: Formatted report of directory contents.
+    """
+    # Determine the directory path
+    if directory_path is None:
+        directory_path = os.environ.get('PROJECT_ROOT')
+        if directory_path is None:
+            return "ERROR: PROJECT_ROOT environment variable not set and no directory path provided"
+    else:
+        # Expand environment variables in the provided path
+        directory_path = os.path.expandvars(directory_path)
+    
+    # Validate that the directory exists
+    if not os.path.exists(directory_path):
+        return f"ERROR: Directory {directory_path} does not exist"
+    
+    if not os.path.isdir(directory_path):
+        return f"ERROR: {directory_path} is not a directory"
+    
+    # Validate the sort_by parameter
+    valid_sort_options = ['name', 'size', 'time', 'type']
+    if sort_by not in valid_sort_options:
+        return f"ERROR: Invalid sort_by value. Must be one of: {', '.join(valid_sort_options)}"
+    
+    try:
+        result = list_directory_contents(
+            directory_path=directory_path,
+            max_depth=max_depth,
+            include_hidden=include_hidden,
+            sort_by=sort_by,
+            file_pattern=file_pattern
+        )
+        
+        report = format_directory_report(result)
+        
+        # Add recent files section if requested
+        if show_recent and "error" not in result:
+            report += "\n\n" + "=" * 40 + " RECENT FILES " + "=" * 40 + "\n"
+            
+            # Add common file types that might be of interest
+            for pattern in ["*.log", "*.raw", "*.spec", "*.yaml", "*.cif"]:
+                if file_pattern is None or file_pattern == pattern:
+                    report += "\n" + find_recent_files(
+                        directory=directory_path,
+                        pattern=pattern
+                    )
+        
+        return report
+        
+    except Exception as e:
+        return f"ERROR: An unexpected error occurred: {str(e)}"
     
 @mcp.tool()
 def read_and_plot_image(
@@ -408,8 +486,7 @@ def read_log(
     Read the last N lines from a log file in a safe, read-only manner.
     
     Args:
-        log_file_path (str, optional): Path to the log file. If not provided, 
-                                     uses LOG_FILE_PATH environment variable
+        log_file_path (str, optional): Path to the log file. If not provided, uses PROJECT_ROOT/log/logfile.log
         lines (int): Number of lines to read from the end of the file (default: 10)
         ctx (Context): MCP tool context
     
@@ -419,10 +496,10 @@ def read_log(
     
     # Determine the log file path
     if log_file_path is None:
-        log_file_path = os.environ.get('LOG_FILE_PATH')
+        log_file_path = os.path.join(os.environ.get('PROJECT_ROOT'), 'log/logfile.log')
         if log_file_path is None:
             raise ValueError(
-                "No log file path provided and LOG_FILE_PATH environment variable is not set"
+                "No log file path provided and PROJECT_ROOT/log/logfile.log environment variable is not set"
             )
     else:
         # Expand environment variables in the provided path
