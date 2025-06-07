@@ -1,7 +1,7 @@
 name: ssrl_172_Si
 
 beam:
-  energy: 14.0 # keV
+  energy: 16.0 # keV
   flux: 1e9
   size: 0.2 # mm of FWHM
 
@@ -29,8 +29,8 @@ diffractometer:
   size_x: 100
   size_z: 100
   distance: 400
-  # n_phi: [0, 0, 1]
-  n_phi: [1, 0, 0]
+  n_phi: [0, 0, 1]
+  # n_phi: [1, 0, 0]
 
   # initial orientation of the sample
   phi: 0.0

@@ -450,6 +450,9 @@ Available options are listed below:
             - `theta_minus_rel_angle=-18`: since `theta_minus_rel_angle=-18 < 2.0`, do NOT pick this option.
 
         - **⚠️ IMPORTANT: Different from the specular peak, you might need to scan over `phi` to locate the peak, in addition to `delta`/`nu` and `eta`/`mu` ⚠️**
+            - If you scan over a wide range of `phi`, you might be able to find multiple peaks due to the crystal symmetry.
+            - For example, if you are using a hexagonal crystal, you might find peaks at 0°, 60°, 120°, 180°, 240°, and 300°.
+            - In this case, you can choose any of these peaks as your second reference reflection, as long as it satisfies motor constraints.
         - **⚠️ SUMMARIZED STEPS: (1) Pick a valide peak, (2) set `delta`/`nu` and `eta`/`mu` based on the scattering geometry, (3) then search over `phi` (e.g., at least 60 degrees for 6-fold in-plane symmetry). ⚠️**
 
 
@@ -484,7 +487,8 @@ Available options are listed below:
             - **⚠️ IMPORTANT: Do not use peaks that are parallel to the reference reflections as your verification peaks.⚠️**
             - **⚠️ IMPORTANT: Find at least another 2 peaks for verification.⚠️**
         - Use the `ca` method to calculate angles for peaks not parallel to either reference:
-            - Typically you want to set `chi` at where you optimized for the non-specular peak, i.e., the (H,0,L) or the (0,K,L) you found in step 2.
+            - Typically you want to freeze `chi` at where you optimized for the non-specular peak, i.e., the (H,0,L) or the (0,K,L) you found in step 2.
+            - You can also freeze `mu` and `nu` to zeros.
             - Do not pick any solutions with `eta`<0 or `mu`<0, as the beam is scattered into the sample and you will not see anything
             - **⚠️ IMPORTANT: If the calculated positions for a peak do not satisfy the `eta`/`mu` constraint or violate motor limitation, systematically try ALL its equivalent peaks before moving to a different reflection family. You can find the equivalent peak information in the table you obtained from `expt.get_sample_information()`⚠️**
                 - **Systematic approach**: For example, if (1, 0, 2) of a hexagonal lattice shows negative `eta`, try each equivalent peaks: (0, 1, 2), (0, -1, 2), (-1, 1, 2), (-1, 0, 2), (1, -1, 2), etc. (assuming these are equivalent; again, refer to the sample information you obtained)
