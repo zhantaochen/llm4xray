@@ -490,15 +490,19 @@ class XrayExperimentSPEC:
             message = f"Scan completed successfully. {len(scan_params)} points scanned."
 
             if fit is not None:
-                last_scan['fit_params'] = {}
-                last_scan['fit_type'] = fit
-                curve_fitter = FitUtils(min_snr=2.0)
-                for roi_name, intensity_value in scan_results.items():
-                    _fit_params = curve_fitter.fit_curve(x=scan_params, 
-                                                         y=intensity_value, 
-                                                         curve_type=fit)
-                    last_scan['fit_params'][roi_name] = _fit_params
-                    message += f"\nFit parameters for {roi_name}: {_fit_params}"
+                try:
+                    last_scan['fit_params'] = {}
+                    last_scan['fit_type'] = fit
+                    curve_fitter = FitUtils(min_snr=2.0)
+                    for roi_name, intensity_value in scan_results.items():
+                        _fit_params = curve_fitter.fit_curve(x=scan_params, 
+                                                            y=intensity_value, 
+                                                            curve_type=fit)
+                        last_scan['fit_params'][roi_name] = _fit_params
+                        message += f"\nFit parameters for {roi_name}: {_fit_params}"
+                except Exception as e:
+                    message += f"\nError fitting curve: {str(e)}"
+                    last_scan['fit_params'] = None
                     
             # Store the scan results in the object for later use
             self.last_scan = last_scan
@@ -1118,7 +1122,7 @@ class XrayExperimentSPEC:
                         if isinstance(value, (int, float)) and not isinstance(value, bool):
                             result["details"]["motor_positions"][motor] = value
                             # Use existing umv method to actually move the motor
-                            self.umv({motor: value})
+                            self._mv({motor: value})
                     
                     # Include pseudo angles in the result
                     if pseudo_angles:

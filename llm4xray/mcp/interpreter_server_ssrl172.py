@@ -1191,6 +1191,8 @@ Example usage:
                 # Remove axis labels and ticks for cleaner look
                 ax.set_xticks([])
                 ax.set_yticks([])
+                ax.set_xlim(0, image_data.shape[1]-1)
+                ax.set_ylim(0, image_data.shape[0]-1)
                 
                 # Save to file if requested
                 if save_path is not None:
@@ -1289,36 +1291,6 @@ Example usage:
                             ax.set_title(f'ROI: {roi_name}; Center: {fit_params[roi_name]["x0"]:.4f} ± {fit_params[roi_name]["rel_errors"][1]:.4f}')
                         except (KeyError, IndexError):
                             pass
-                        
-                        # # Add fit quality info if available
-                        # if 'snr' in fit_params[roi_name] and 'rel_errors' in fit_params[roi_name] and len(fit_params[roi_name]['rel_errors']) > 1:
-                        #     # Better text formatting and styling
-                        #     # text_color = '#005500'  # Darker green for better contrast
-                        #     text_color = f'C{i_roi}'
-                        #     box_props = dict(
-                        #         boxstyle='round,pad=0.5',
-                        #         facecolor='#f8f8f8',  # Light gray background
-                        #         alpha=0.9,
-                        #         edgecolor='#cccccc',  # Light gray border
-                        #         linewidth=1
-                        #     )
-                            
-                        #     # Format the text in a more organized way
-                        #     fit_info = (
-                        #         f"Fit Metrics for ROI {roi_name}:\n"
-                        #         f"SNR: {fit_params[roi_name]['snr']:.3E}\n"
-                        #         f"Center: {fit_params[roi_name]['x0']:.4f} ± {fit_params[roi_name]['x0']*fit_params[roi_name]['rel_errors'][1]:.4f}\n"
-                        #         f"Rel. Error: {fit_params[roi_name]['rel_errors'][1]:.2%}\n\n" 
-                        #     )
-                            
-                        #     ax.text(1.05, 0.95, fit_info, 
-                        #             horizontalalignment='left',
-                        #             verticalalignment='top',
-                        #             transform=plt.gca().transAxes, 
-                        #             color=text_color,
-                        #             fontsize=9,
-                        #             family='monospace',
-                        #             bbox=box_props)
                 
                 
                 # Save to file if requested

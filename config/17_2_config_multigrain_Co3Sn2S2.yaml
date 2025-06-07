@@ -19,7 +19,7 @@ sample:
       orientation:
         angles: [3.75, 0., 0.]
         convention: 'ZYX'
-      weight: 0.15 # relative contribution weight of this grain
+      weight: 0.35 # relative contribution weight of this grain
       q_sigma: 0.025
       anisotropy_factors: [1.2, 0.8, 1.7]
 
@@ -40,6 +40,7 @@ diffractometer:
   delta: 0.0
   nu: 0.0
 
+  # realistic ranges from SSRL BL 17-2
   delta_range: [-1.0, 55.0]
   eta_range: [-4.0, 32.95]
   chi_range: [85.0, 185.0]
@@ -55,8 +56,8 @@ diffractometer:
   # direct beam nomalization is always the first step
   delta_sigma: 0.15 # degrees, extreme case 0.16 due to lattice parameter changes, can even be smaller
   nu_sigma:    0.15 # degrees
-  phi_sigma: 0.15 # degrees
-  eta_sigma: 0.15 # degrees
+  phi_sigma: 0.667 # degrees
+  eta_sigma: 0.50 # degrees
   chi_sigma: 0.15 # degrees
   mu_sigma:  0.15 # degrees  
 

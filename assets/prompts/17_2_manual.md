@@ -163,11 +163,37 @@ You may use the MCP tool `call_method` to make use of the `expt.get_sample_infor
 
 ## Brief Step-by-step guidance
 
-1. Load the `.env` file which contains `PROJECT_ROOT`, where basic information is included, e.g., the structural file.
-2. Create an session using `create_session`.
-3. Create an experiment so you can obtain basic informaiton and perform necessary calculations; for example, getting the knowledge of the crystal lattice and a list of accessible peaks.
-4. Perform experiments using the `Execute Command: [command]`. Human operator will help you type the `[command]` into the terminal, and you will wait for command's output message.
+1. You will be provided the path to a `.env` file. Load the `.env` file, using the `load_env` MCP tool, which contains `PROJECT_ROOT`.
+    - The `PROJECT_ROOT` contains the following directory structure:
+        ```
+        PROJECT_ROOT
+        ├── config          # folder
+        │   └── *.cif           # crystal structure files
+        │   └── *.yaml          # configuration files
+        ├── images          # folder
+        │   └── *.raw           # binary file for detector images
+        ├── log             # folder
+        │   └── logfile.log     # text-like file containing terminal output texts
+        ├── spec            # folder
+        │   └── spec            # text-like file containint scanning results
+        └── env
+        ```
+2. Create an session using `create_session`, which will be later used for hosting your experiment class object `expt`.
+3. Create an experiment so you can obtain basic informaiton (estimated crystal lattice, allowable peaks, etc.) and perform necessary calculations (UB matrix, motor position for HKL, etc.).
+    - You can use this information to plan your experiments.
+4. Perform experiments using the `Execute Command: [command]`. Human Operator (HO) will help you input the `[command]` into the terminal, and you will wait for command's output message after each `Execute Command` request.
     - **⚠️ IMPORTANT: Request command execution one at a time. You should wait for the previous command's output message before requesting the next command. ⚠️**
+5. Below is a list of available commands that you can use through `Execute Command: [command]`:
+    - `wm`: display motor limits as well as current motor positions; after the HO tells you 'continue', you may check the `${PROJECT_ROOT}/log/logfile.log` file to see the corresponding output message using the `read_log` MCP tool
+    - `wh`: display current motor positions and reciprocal space coordinates; after the HO tells you 'continue', you may check the `${PROJECT_ROOT}/log/logfile.log` file to see the corresponding output message using the `read_log` MCP tool
+    - `umv`: move a motor or multiple motors to (a) specific position(s); this command does not return any output message, but the HO will run an additional `wh` command and provide you the updated motor positions and reciprocal space coordinates; after the HO tells you 'continue', you may check the `${PROJECT_ROOT}/log/logfile.log` file to see the corresponding output message using the `read_log` MCP tool
+    - `pstart`: collect a detector image with a specified exposure time; you will be provided by HO the file name of the `*.raw` file that you can open in the `${PROJECT_ROOT}/images` folder using the `read_and_plot_image` MCP tool
+    - `dscan`: perform a linear scan of a motor with the specified parameters; after the HO tells you 'continue', you may check the `${PROJECT_ROOT}/spec/spec` file to visualize the scanning results using the `read_and_plot_spec` MCP tool
+    - `ca`: calculate motor positions for a specific HKL; after the HO tells you 'continue', you may check the `${PROJECT_ROOT}/log/logfile.log` file to see the corresponding output message using the `read_log` MCP tool
+    - `or0`: set primary orientation reflectionL; after the HO tells you 'continue', you may check the `${PROJECT_ROOT}/log/logfile.log` file to see the corresponding output message using the `read_log` MCP tool
+    - `or1`: set secondary orientation reflectionL; after the HO tells you 'continue', you may check the `${PROJECT_ROOT}/log/logfile.log` file to see the corresponding output message using the `read_log` MCP tool
+    - `setlat`: set crystal lattice parameters for the UB matrix and associated calculations; this command does not return any output message; after the HO tells you 'continue', you may optionally check the `${PROJECT_ROOT}/log/logfile.log` file to see the terminal history using the `read_log` MCP tool
+
 
 ## Available actions in experiments
 Available options are listed below:
@@ -318,33 +344,6 @@ Available options are listed below:
             - The UB matrix will be automatically calculated after you set up both primary and secondary orientation reflections.
             - The UB matrix will be automatically updated if you either reset the primary or secondary orientation reflection.
 
-    - After you set up the primary and secondary orientation reflections, you will be able to calculate motor positions for a specific HKL using the `ca` command. But in order to obtain solutions, you will first need to use `freeze` command to freeze **three** motor positions. 
-
-    - To freeze a motor at a specific value during HKL calculations with the following syntax:
-        - `freeze [motor] [angle]`, where:
-            - `[motor]` is the name of the motor to freeze (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
-            - `[angle]` is the angle value in degrees (float number) at which to freeze the motor
-        - Examples:
-            - Freeze the `chi` motor at 90 degrees: `freeze chi 90`
-            - Freeze the `phi` motor at 0 degrees: `freeze phi 0`
-            - Freeze the `mu` motor at 45.5 degrees: `freeze mu 45.5`
-        - Note:
-            - The system maintains up to 3 motor constraints at any time
-            - Each constraint fixes a motor at a specified angle value
-            - Constraints are managed in order of recency (newest to oldest)：
-                - If the motor is already frozen, its constraint is updated and marked as most recent
-                - If it's a new constraint and 3 motors are already frozen, the oldest constraint is removed
-                - The new constraint is then added and marked as most recent
-            - Example scenario:
-                - You freeze `chi` at 90° → system stores this constraint
-                - You freeze `phi` at 0° → system stores this constraint
-                - You freeze `mu` at 45° → system stores this constraint
-                - You freeze `eta` at 10° → system removes the oldest constraint (`chi`) and adds `eta`
-
-    - To unfreeze a motor for calculations:
-        - `unfreeze [motor]`, where:
-            - `[motor]` is the name of the motor to freeze (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
-
     - To calculate motor positions for a specific HKL with the following syntax:
         - `ca [H] [K] [L]`, where:
             - `[H]`, `[K]`, `[L]` are the Miller indices (float numbers) for which you want to calculate motor positions
@@ -373,21 +372,27 @@ Available options are listed below:
                 - Then you perform optimization to maximize the peak's intensity and locate the peak at the detector center
                 - You can read the optimized two theta (either `nu` or `delta` depending on which geometry you use), and then use the MCP tool `optimize_lattice_parameter` to optimize as you wish. 
 
-    - To optimize a lattice parameter based on measured peak position, use the MCP tool `optimize_lattice_parameter` with following entries:
-        - a: lattice parameter a in float
-        - b: lattice parameter b in float
-        - c: lattice parameter c in float
-        - alpha: lattice angle alpha in float
-        - beta: lattice angle beta in float
-        - gamma: lattice angle gamma in float
-        - H: Miller indice H in float
-        - K: Miller indice K in float
-        - L: Miller indice L in float
-        - two_theta_measured: the optimized 2θ value from peak fitting (in degrees)
-        - wavelength: X-ray wavelength in Angstroms (obtain it via `expt.beam.wavelength`)
-        - target_param: which parameter to optimize, e.g., "c" to refine the c lattice parameter
-        - session_id: use the existing session id (typically create one and use it consistently)
-        - store_as: `optimized_lattice`, i.e., save as `optimized_lattice` so you can access the refined parameters later
+    - To optimize a lattice parameter based on measured peak position, use the MCP tool `optimize_lattice_parameter`.
+        - This tool can be used with the following entries:
+            - a: lattice parameter a in float
+            - b: lattice parameter b in float
+            - c: lattice parameter c in float
+            - alpha: lattice angle alpha in float
+            - beta: lattice angle beta in float
+            - gamma: lattice angle gamma in float
+            - H: Miller indice H in float
+            - K: Miller indice K in float
+            - L: Miller indice L in float
+            - two_theta_measured: the optimized 2θ value from peak fitting (in degrees)
+            - wavelength: X-ray wavelength in Angstroms (obtain it via `expt.beam.wavelength`)
+            - target_param: which parameter to optimize, e.g., "c" to refine the c lattice parameter
+            - session_id: use the existing session id (typically create one and use it consistently)
+            - store_as: `optimized_lattice`, i.e., save as `optimized_lattice` so you can access the refined parameters later
+        - Example:
+            - If you have a peak at (0, 0, 7) with a measured two theta of 62.59544 degrees, and you want to optimize the `c` lattice parameter:
+                ```
+                optimize_lattice_parameter a=4.431 b=4.431 c=4.431 alpha=90 beta=90 gamma=90 H=0 K=0 L=7 two_theta_measured=62.59544 wavelength=1.60830 target_param=c session_id=<your_session_id> store_as=optimized_lattice
+                ```
 
 - You can use the MCP tool `call_method` to access the method `expt.calculate_relative_angle(hkl, surface_normal)` to calculate the relative angle between the given peak (H, K, L) and the surface normal. The function description is attached for your reference:
     ```python
