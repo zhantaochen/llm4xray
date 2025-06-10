@@ -323,7 +323,20 @@ def read_and_plot_spec(
         # Ensure y_columns is a list
         if isinstance(y_columns, str):
             y_columns = [y_columns]
+
+        if x_column in ['chi', 'phi', 'del'] and fit_type is None:
+            fit_type = 'tophat'
+
+        if x_column in ['chi', 'phi'] and y_columns[0] != 'pd7':
+            raise ValueError(
+                f"Invalid y_column for {x_column}. For {x_column}, y_column must be 'pd7'."
+            )
         
+        if x_column in ['del'] and y_columns[0] != 'pd6':
+            raise ValueError(
+                f"Invalid y_column for {x_column}. For {x_column}, y_column must be 'pd6'."
+            )
+
         # Read data from SPEC file
         spec_data = _get_from_spec_file(
             fname=pathlib.Path(spec_file_path),

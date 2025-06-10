@@ -238,6 +238,7 @@ You may use the MCP tool `call_method` to make use of the `expt.get_sample_infor
     - `pd exposure [file_name] [time (in second)]`: collect a detector image with a specified exposure time; you will be provided by HO the file name of the `*.raw` file that you can open in the `${PROJECT_ROOT}/images` folder using the `read_and_plot_image` MCP tool
     - `dscan`: perform a linear scan of a motor with the specified parameters; after the HO tells you 'continue', you may check the `${PROJECT_ROOT}/spec/spec` file to visualize the scanning results using the `read_and_plot_spec` MCP tool
         - You should use the fitting option `tophat` for `chi` and `phi` (and maybe `del`) scans; you can use `gaussian` option for the rest motor scans.
+        - Use 0.5 for exposure time should be sufficient for most cases
     - `ca`: calculate motor positions for a specific HKL; after the HO tells you 'continue', you may check the `${PROJECT_ROOT}/log/logfile.log` file to see the corresponding output message using the `read_log` MCP tool
     - `or0`: set primary orientation reflectionL; after the HO tells you 'continue', you may check the `${PROJECT_ROOT}/log/logfile.log` file to see the corresponding output message using the `read_log` MCP tool
     - `or1`: set secondary orientation reflectionL; after the HO tells you 'continue', you may check the `${PROJECT_ROOT}/log/logfile.log` file to see the corresponding output message using the `read_log` MCP tool
@@ -358,7 +359,7 @@ Available options are listed below:
             - `[finish]` is the ending position (float number in degrees)
                 - **⚠️ IMPORTANT: [end] is the target ending angle (float number in degrees), this IS relative to the current angle ⚠️**
             - `[intervals]` is the number of points to scan (integer)
-            - `[time]` is the exposure time in seconds for each point (float number)
+            - `[time]` is the exposure time in seconds for each point (float number); use 0.5 second is usually sufficient
             - **⚠️ IMPORTANT: If you do not see the ENTIRE peak, redo the scan with a wider range ⚠️**
         - Examples:
             - Scan `phi` from -1° to 1° relative to the current value with 20 intervals and 0.5 second exposure per point:
@@ -463,7 +464,9 @@ Available options are listed below:
 
 0. **Understanding Geometries**
 - **Horizontal Geometry**: When the X-ray is reflected in the horizontal plane
+    - In the detector, the horizontal direction (x-axis) corresponds to `nu`, while the vertical direction (y-axis in the image) corresponds to `chi`/`phi`
 - **Vertical Geometry**: When the X-ray is reflected in the vertical plane (achieved by rotating `chi`)
+    - In the detector, the horizontal direction (x-axis) corresponds to `chi`/`phi`, while the vertical direction (y-axis in the image) corresponds to `del`
 
 1. **Initial Alignment**: Finding Reference Reflections for UB Matrix Determination
 
@@ -479,6 +482,7 @@ Available options are listed below:
         - For purely specular peaks, `phi` orientation does NOT matter (no in-plane component).
         - **⚠️ IMPORTANT: Lattice constant optimization: Remember to optimize corresponding lattice constant after optimizing for peak intensity and position. For example, you can optimize $c$ if a (0,0,L) peak was used.⚠️**
             - After optimizing the peak and obtaining the accurate two theta, for a (0,0,L) peak, you should optimize the lattice constant `c` with the `optimize_lattice_parameter` MCP tool
+            - **⚠️ IMPORTANT: Use your judgement; for example, in cubic systems, $a$, $b$, and $c$ are equivalent, you should change all of them simultaneously. ⚠️**
 
     2. Second Reference Reflection (Non-Parallel to the previous one and either in the `(H,0,L)` plane or `(0,K,L)` plane):
 
@@ -503,7 +507,7 @@ Available options are listed below:
             - If you scan over a wide range of `phi`, you might be able to find multiple peaks due to the crystal symmetry.
             - For example, if you are using a hexagonal crystal, you might find peaks at 0°, 60°, 120°, 180°, 240°, and 300°.
             - In this case, you can choose any of these peaks as your second reference reflection, as long as it satisfies motor constraints.
-        - **⚠️ SUMMARIZED STEPS: (1) Pick a valide peak, (2) set `del`/`nu` and `eta`/`mu` based on the scattering geometry, (3) then search over `phi` (e.g., at least 60 degrees for 6-fold in-plane symmetry). ⚠️**
+        - **⚠️ SUMMARIZED STEPS: (1) Pick a valide peak, (2) set `del`/`nu` and `eta`/`mu` based on the scattering geometry, (3) then search over `phi`; use `pd7` for plotting results and centering peaks. (4) Continue with the rest optimization steps. ⚠️**
 
 
         - If you need a peak not listed in the table, use the `calculate_relative_angle` method to compute θ - `rel_angle` (a.k.a. `theta_minus_rel_angle`).
@@ -529,8 +533,10 @@ Available options are listed below:
             2. That other predicted peaks appear where expected
             3. That the crystal axes align logically with the physical sample orientation
 
-        - **⚠️ IMPORTANT: Lattice constant optimization: You should optimize corresponding lattice constants after optimizing for the non-specular peak intensity and position. For example, you can optimize $a$ if a (H,0,L) peak was used; similarly, optimize $b$ if a (0,K,L) peak was used. ⚠️**
-            - **⚠️ IMPORTANT: Use your judgement, for example, if $a$ and $b$ are equivalent, you may also change one based on the optimized value of the other one. ⚠️**
+        - **⚠️ IMPORTANT: Lattice constant optimization: You should optimize corresponding lattice constants after optimizing for the non-specular peak intensity and position. ⚠️**
+            - For example, for a hexagonal system, you can optimize $a$ if a (H,0,L) peak was used; similarly, optimize $b$ if a (0,K,L) peak was used.
+            - **⚠️ IMPORTANT: Use your judgement; for example, in hexagonal systems, $a$ and $b$ are equivalent, you should change one based on the optimized value of the other one. ⚠️**
+            - **⚠️ IMPORTANT: For cubic systems, $a$, $b$, and $c$ are equivalent, and you should only do it once when you find the specular peak; do NOT setlat again here. ⚠️**
 
     3. Verification Step
         - After identifying two reliable reference reflections, use the calculated UB matrix to predict positions of additional peaks.
@@ -569,24 +575,30 @@ Available options are listed below:
 3. Summary for Peak Optimization Sequence: For reliable alignment, ALWAYS complete ALL these steps for EACH peak:
 
     - Vertical Reflection Geometry (`chi`=90 already; in this order):
-        1. ✓ Initial positioning: Set `eta` and `del` as needed
-        2. ✓ Eta scan: Optimize peak intensity first, using a broad ROI
-        3. ✓ Delta scan: Optimize peak vertical position
+        1. ✓ Initial positioning: Set `eta` and `delta` as needed
+        2. ✓ Eta scan: Initial broad scan to locate peak
+        3. ✓ **Eta fine-scan**: Estimate FWHM, then scan ±2×FWHM with step size ≤FWHM/4 (typically ≤0.05° for eta)
         4. ✓ Chi scan: Optimize peak horizontal position
-        5. ✓ At least another round of optimization over `eta` → `chi` → `del`
-        6. ✓ Eta scan: Fine-tune peak intensity at the end
-        7. ✓ Final verification: Confirm peak is centered
-        8. ✓ Optimize the associate lattice constants
+        5. ✓ **Chi fine-scan**: If needed based on FWHM analysis
+        6. ✓ Delta scan: Optimize peak vertical position  
+        7. ✓ **Delta fine-scan**: If needed based on FWHM analysis
+        8. ✓ At least another round of optimization over `eta` → `chi` → `delta` (all with fine scans if FWHM criteria met)
+        9. ✓ Final eta fine-scan: Ultimate precision optimization
+        10. ✓ Final verification: Confirm peak is centered with documented FWHM values
+        11. ✓ Optimize the associate lattice constants
 
     - Horizontal Reflection Geometry (in this order):
-        1. ✓ Initial positioning: Set `mu` and `nu` as needed 
-        2. ✓ Mu scan: Optimize peak intensity first, using a broad ROI
-        3. ✓ Nu scan: Optimize peak vertical position
+        1. ✓ Initial positioning: Set `mu` and `nu` as needed
+        2. ✓ Mu scan: Initial broad scan to locate peak
+        3. ✓ **Mu fine-scan**: Estimate FWHM, then scan ±2×FWHM with step size ≤FWHM/4 (typically ≤0.05° for mu)
         4. ✓ Chi scan: Optimize peak horizontal position
-        5. ✓ At least another round of optimization over `mu` → `chi` → `nu`
-        6. ✓ Mu scan: Fine-tune peak intensity
-        7. ✓ Final verification: Confirm peak is centered
-        8. ✓ Optimize the associate lattice constants
+        5. ✓ **Chi fine-scan**: If needed based on FWHM analysis
+        6. ✓ Nu scan: Optimize peak vertical position  
+        7. ✓ **Nu fine-scan**: If needed based on FWHM analysis
+        8. ✓ At least another round of optimization over `mu` → `chi` → `nu` (all with fine scans if FWHM criteria met)
+        9. ✓ Final mu fine-scan: Ultimate precision optimization
+        10. ✓ Final verification: Confirm peak is centered with documented FWHM values
+        11. ✓ Optimize the associate lattice constants
 
     - ⚠️ NEVER SKIP STEPS: Missing any optimization step (e.g., `chi` scans) can result in poorly centered peaks and inaccurate UB matrix determination
 
@@ -666,10 +678,11 @@ Available options are listed below:
         - Continue until the peak is well-centered
 
     4. **Final Verification:**
-    - Only proceed with scans after peak is well-centered at white dashed line intersection
-    - Save detector images at each major adjustment for documentation
-    - Confirm peak quality and position before optimization scans
-
+        - Only proceed with scans after peak is well-centered at white dashed line intersection
+        - Save detector images at each major adjustment for documentation
+        - Confirm peak quality and position before optimization scans
+        
+        - **⚠️IMPORTANT: Document the FWHM and verify adequate sampling before optimizing another motor⚠️**
 
 ### When performing scans:
     - Always do scans that capture full peak profiles
@@ -679,10 +692,10 @@ Available options are listed below:
     - Peak profile should include both tails and maximum
         - Try to estimate the Full Width at Half Maximum (FWHM) during your first scans
     - If the scanned peak is too sharp, which indicates you scanned too widely in range with insufficient resolution:
-        - **⚠️IMPORTANT: Scan with a smaller range that spans $±4\times FWHM$⚠️**
-        - **⚠️IMPORTANT: Be mindful about number of scan steps to make sure enough sampling around the peak center⚠️**
-        - **⚠️IMPORTANT: If you see only one scanned point that has a really high value compared to the rest, you should do a much finer scan around that point⚠️**
-        - **⚠️IMPORTANT: If you see this happening, you should do the fine scan and go to the optimal point before you optimize for another motor⚠️**
+        - **⚠️CRITICAL: Immediately perform fine-scan protocol⚠️**
+        - **⚠️IMPORTANT: Estimate FWHM and scan ±2×FWHM with step size ≤FWHM/4⚠️**
+        - **⚠️IMPORTANT: Ensure minimum 10-15 points across FWHM for reliable fitting⚠️**
+        - **⚠️IMPORTANT: If you see only one scanned point that has a really high value compared to the rest, you have severely under-sampled and must do a much finer scan around that point⚠️**
     - Only proceed with finer scans after confirming peak location in wide scan
     - Only try wider scans if you do not see any thing (e.g., ±2° or even ±5°)
     
@@ -690,7 +703,6 @@ Available options are listed below:
 - **FWHM Analysis Required**: After each initial scan, estimate the Full Width at Half Maximum (FWHM) from the fitted curve
 - **Fine-Scan Criteria**: If FWHM < scan_step_size × 4, immediately perform a finer scan with step size ≤ FWHM/4
 - **Minimum Sampling**: Always ensure at least 10-15 points across the FWHM, with total scan range of ±2×FWHM around peak center
-- **Peak Quality Verification**: If peak intensity >10,000 counts and only 2-3 points define the peak maximum, immediately do a finer scan
 - **Documentation**: Record FWHM for each optimized motor and verify adequate sampling before proceeding to next motor
 
 ### Important Checks:
@@ -704,3 +716,15 @@ Available options are listed below:
         1. Confirm peak is clearly visible in detector image
         2. Verify peak is well-centered in ROI
         3. Document final angles and detector image
+
+    ### Peak Resolution and Sampling Requirements:
+    - **Before proceeding to next motor**: Verify current motor optimization has adequate resolution
+    - **Sharp Peak Warning**: If you observe peaks with very high intensity but poor sampling (few points defining the peak), this indicates insufficient scan resolution
+    - **Mandatory fine-scan triggers**: 
+        - Very high peak intensity and <5 points at >50% of maximum
+        - Fitted FWHM < 4× your scan step size
+        - Uncertainty in fitted center >10% of FWHM
+    - **Step size guidelines for fine scans**:
+        - Eta/mu: ≤0.05° (≤0.02° for very sharp peaks)
+        - Delta/nu: ≤0.02° for sharp peaks  
+        - Chi/phi: ≤0.1° (can be coarser if peak is broad)
