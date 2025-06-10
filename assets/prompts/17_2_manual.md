@@ -222,6 +222,7 @@ You may use the MCP tool `call_method` to make use of the `expt.get_sample_infor
         │   └── spec            # text-like file containint scanning results
         └── env
         ```
+    - You are provided with the `explore_directory` MCP tool to explore the directory structure and contents, which can be used to check the `PROJECT_ROOT` directory structure as you wish; you will find it useful especially after you have requested detector images or scanning results.
 2. Create an session using `create_session`, which will be later used for hosting your experiment class object `expt`.
 3. Create an experiment so you can obtain basic informaiton (estimated crystal lattice, allowable peaks, etc.) and perform necessary calculations (UB matrix, motor position for HKL, etc.).
     - You can use this information to plan your experiments.
@@ -338,16 +339,14 @@ Available options are listed below:
                 ```
 
     - To collect a detector image with a specified exposure time:
-        - `pstart [time] [save] [colormap]`, where:
+        - `pstart [time]`, where:
             - `[time]`: the exposure time in seconds (optional, default is 1.0)
-            - `[save]`: optional path to save the image file (e.g., "detector_image.png")
-            - `[colormap]`: optional matplotlib colormap to use for visualization (default is 'viridis')
         - Examples:
             - Collect an image with the default 1-second exposure: `pstart`
-            - Collect with 1.5-second exposure and save with a specific colormap: `pstart 1.5 save=\"path/to/detector_image.png\" colormap=hot`
+            - Collect with 1.5-second exposure: `pstart 1.5`
 
     - To perform a linear scan of a motor with the following syntax:
-        - `dscan [motor] [start] [finish] [intervals] [time=1.0] [fit=gaussian|lorentzian;optional] [roi=center_roi|vertical_roi|horizontal_roi] [save=path;optional]`, where:
+        - `dscan [motor] [start] [finish] [intervals] [time=1.0]`, where:
             - `[motor]` is the name of the motor to scan (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
             - `[start]` is the starting position (float number in degrees)
                 - **⚠️ IMPORTANT: [start] is the target starting angle (float number in degrees), NOT relative to the current angle ⚠️**
@@ -355,18 +354,12 @@ Available options are listed below:
                 - **⚠️ IMPORTANT: [end] is the target ending angle (float number in degrees), NOT relative to the current angle ⚠️**
             - `[intervals]` is the number of points to scan (integer)
             - `[time]` is the exposure time in seconds for each point (float number, optional, default: 1.0)
-            - `[roi]` can be `center_roi`, `vertical_roi`, or `horizontal_roi`, details below. This indicates the corresponding ROI of the scan results you want to look at:
-                - `center_roi` is a broad square ROI centering in the detector image and covers from 25% to 75% over both axes
-                - `vertical_roi` is a rectangular ROI centering in the detector image and has its longer side aligned vertically, which is useful to capture whether the peak is horizontally centered within the detector
-                - `horizontal_roi` is a rectangular ROI centering in the detector image and has its longer side aligned horizontally, which is useful to capture whether the peak is vertically centered within the detector
             - **⚠️ IMPORTANT: If you do not see the ENTIRE peak, redo the scan with a wider range ⚠️**
         - Examples:
             - Scan `phi` from -1° to 1° with 20 intervals and 0.5 second exposure per point:
             `dscan phi -1 1 20 0.5`
             - Scan `eta` from -2° to 2° with 40 intervals and default exposure time:
             `dscan eta -2 2 40`
-            - Scan with Gaussian fitting and image saving enabled:
-            `dscan phi 25 30 20 0.5 fit=gaussian save=\"path/to/png.png\"`
 
     - To set orientation reflections for calculating the UB matrix with the following syntax:
         - Primary orientation reflection (`or0`):
@@ -554,7 +547,7 @@ Available options are listed below:
     - While any combination of the six angles can be adjusted (within instrument limits), focus primarily on `chi`, `eta`/`mu`, and `delta`/`nu` for vertical/horizontal geometry.
     - These recommendations are based on experienced scientists' practices.
     - Recommended Tuning Sequence:
-        - **⚠️ IMPORTANT: After going to where you believed the peak sits, always do a `eta` (or `mu`) scan first, then identify the potential target peak. You need to use the broad `center_roi` for visualizing this scan. ⚠️**
+        - **⚠️ IMPORTANT: After going to where you believed the peak sits, always do a `eta` (or `mu`) scan first, then identify the potential target peak. You need to use the most broad center ROI `pd5` for visualizing this scan. ⚠️**
         - **⚠️ IMPORTANT: Make sure you optimize `eta` (or `mu`) at the end. ⚠️**
         - **Vertical geometry**: `eta` → `chi` → `delta` → [at least 1 and optional more `eta`, `delta`, and `chi` cycles] →  `eta`
         - **Horizontal geometry**: `mu` → `chi` → `nu` → [at least 1 and optional more `mu`, `nu`, and `chi` cycles] → `mu`
@@ -592,7 +585,11 @@ Available options are listed below:
 
 ### General Alignment Procedure
 
-0. **General Peak Centering Guide**: The ROI is set to cover from 25% to 75% at both detector axes; if you see the peak sits at the detector edge, always try to bring the peak into the detector center before scanning.
+0. **General Peak Centering Guide**: 
+
+    - There are 7 ROIs preset for you to use, where the first 5 ROIs (named as `pd1`, `pd2`, ... in the SPEC file) are center ROIs with increasing sizes from 1 to 5, the 6th ROI `pd6` is a horizontal line ROI and the 7th ROI `pd7` is a vertical line ROI; 
+
+    - The detector is a wide detector composed of three horizontally arranged panels, where the center of the left-most panel is considered as the real center of the detector. For example, the center ROIs (`pd1` - `pd5`) are defined around the center of the left-most panel.
 
     **CRITICAL: Distinguish Real Peaks from Hot Pixels**
     - **Real diffraction peaks**: Relatively broad intensity distribution across multiple pixels
@@ -600,7 +597,7 @@ Available options are listed below:
     - Only center real broad peaks, never mistake hot pixels for diffraction peaks
 
     **Peak Centering Reference**
-    - Target: Position peak at the center of ROI (dashed box)
+    - Target: Position peak at the center of one of the center ROIs (say `pd5`, dashed box)
 
     **Systematic Peak Centering Process:**
     
@@ -616,25 +613,27 @@ Available options are listed below:
         - **Method**: 
             - Perform a wide scan over a chosen motor and a ROI
                     
-                | Reflection geometry | `vertical_roi` | `horizontal_roi` |
+                | Reflection geometry | `pd6` | `pd7` |
                 | ---------- | --------- | --------- |
                 | Vertical reflection | `delta` | `chi` |
                 | Horizontal reflection | `chi` | `mu` |
+
+            - Once scan is finished, you can use the `read_and_plot_spec` MCP tool to check the results, remember to use correct `y_columns`.
             
             - A suggested scan range is ±5° relative to the current motor position
             - Example process 1 (in vertical reflection):
                 - You are sitting at `delta=45` and `chi=88`
                 - You observed a peak slightly off the center
-                - You performed a scan for `delta` using the `vertical_roi`: `dscan delta 40 50 50 roi=vertical_roi fit=gaussian save=save_path`
+                - You performed a scan for `delta` using the `pd6`: `dscan delta 40 50 50`
                 - Move to optimal `delta` position
-                - You then performed a scan for `chi` using the `horizontal_roi`: `dscan chi 83 93 50 roi=horizontal_roi fit=gaussian save=save_path`
+                - You then performed a scan for `chi` using the `pd7`: `dscan chi 83 93 50`
                 - Move to optimal `chi` position
             - Example process 2 (in vertical reflection):
                 - You are sitting at `delta=40` and `chi=88`
                 - You observed a peak sitting at the detector edge
-                - You performed a even wider scan for `delta` using the `vertical_roi`: `dscan delta 34 50 50 roi=vertical_roi fit=gaussian save=save_path`
+                - You performed a even wider scan for `delta` using the `pd6`: `dscan delta 34 50 50`
                 - Move to optimal `delta` position
-                - You then performed a scan for `chi` using the `horizontal_roi`: `dscan chi 80 96 50 roi=horizontal_roi fit=gaussian save=save_path`
+                - You then performed a scan for `chi` using the `pd7`: `dscan chi 80 96 50`
                 - Move to optimal `chi` position
 
     3. Troubleshooting: Severely Off-Center Peaks
