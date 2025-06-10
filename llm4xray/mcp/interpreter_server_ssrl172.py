@@ -157,7 +157,7 @@ def explore_directory(
 def read_and_plot_image(
     image_path: str,
     figsize: Tuple[float, float] = (14, 3),
-    dpi: int = 300,
+    dpi: int = 150,
     remove_axes: bool = True,
     ctx: Context = None
 ) -> Dict[str, Any]:
@@ -175,7 +175,7 @@ def read_and_plot_image(
     Returns:
         dict: Dictionary containing plot data, metadata, and base64-encoded PNG
     """
-    
+    dpi=150
     try:
         # Validate image file exists
         if not os.path.exists(image_path):
@@ -202,16 +202,26 @@ def read_and_plot_image(
         fig, ax = plt.subplots()
         
         # Display the image
-        val_max = np.percentile(image_data, 99.95)
-        val_min = np.percentile(image_data, 0.02)
+        val_max = np.percentile(image_data, 99.0)
+        val_min = np.percentile(image_data, 0.1)
         # plt.imshow(img, vmax=val_max, vmin=val_min, cmap='turbo')
         im = ax.imshow(image_data, cmap=plt.get_cmap(colormap), vmin=val_min, vmax=val_max)
         
+        # Plot a rectangle from x=79 to x=479 and y=1 to y=193
+        rect_center = plt.Rectangle((79, 1), 479 - 79, 193 - 1, edgecolor='white', facecolor='none', linewidth=0.25, linestyle='--')
+        ax.add_patch(rect_center)
+
+        rect_h = plt.Rectangle((179, 96), 379 - 179, 98 - 96, edgecolor='white', facecolor='none', linewidth=0.25, linestyle='--')
+        ax.add_patch(rect_h)
+
+        rect_v = plt.Rectangle((277, 7), 279 - 277, 187 - 7, edgecolor='white', facecolor='none', linewidth=0.25, linestyle='--')
+        ax.add_patch(rect_v)
+
         # Add crosshairs
-        center_x = width // 2
-        center_y = height // 2
-        ax.axvline(center_x, color='white', linestyle='--', alpha=0.8, linewidth=1)
-        ax.axhline(center_y, color='white', linestyle='--', alpha=0.8, linewidth=1)
+        # center_x = width // 2
+        # center_y = height // 2
+        # ax.axvline(center_x, color='white', linestyle='--', alpha=0.8, linewidth=1)
+        # ax.axhline(center_y, color='white', linestyle='--', alpha=0.8, linewidth=1)
 
         # Force axis limits to image bounds (removes white space)
         ax.set_xlim(0, width-1)
@@ -273,8 +283,7 @@ def _read_image_file(image_path, shape=(195, 1475), dtype='int32', header_skip=4
 
 
 import pathlib
-from llm4xray.mcp.fit_helpers import _gaussian, _lorentzian, _fit_curve
-
+from llm4xray.mcp.fit_helpers import _gaussian, _lorentzian, _tophat, _fit_curve
 @mcp.tool()
 def read_and_plot_spec(
     spec_file_path: str,
@@ -283,7 +292,7 @@ def read_and_plot_spec(
     y_columns: Union[str, List[str]] = "pd8",
     fit_type: Optional[str] = None,
     figsize: Tuple[float, float] = (6.4, 4.8),
-    dpi: int = 300,
+    dpi: int = 150,
     save_path: Optional[str] = None,
     ctx: Context = None
 ) -> Dict[str, Any]:
@@ -295,7 +304,7 @@ def read_and_plot_spec(
         scan_number (Union[int, str]): Scan number to read (1-indexed for int)
         x_column (str): Name of the x-axis column
         y_columns (Union[str, List[str]]): Name(s) of y-axis column(s) 
-        fit_type (str, optional): Type of fit ('gaussian', 'lorentzian', or None)
+        fit_type (str, optional): Type of fit ('gaussian', 'lorentzian', 'tophat', or None)
         figsize (tuple): Figure size as (width, height) in inches
         dpi (int): DPI for the output image
         save_path (str, optional): Path to save the plot
@@ -305,6 +314,7 @@ def read_and_plot_spec(
         dict: Dictionary containing plot data, fit results, and base64-encoded PNG
     """
     
+    dpi=150
     try:
         # Validate SPEC file exists
         if not os.path.exists(spec_file_path):
@@ -343,7 +353,7 @@ def read_and_plot_spec(
             scan_results[y_col] = y_data
             
             # Perform fitting if requested
-            if fit_type and fit_type.lower() in ['gaussian', 'lorentzian']:
+            if fit_type and fit_type.lower() in ['gaussian', 'lorentzian', 'tophat']:
                 try:
                     fit_result = _fit_curve(x_data, y_data, fit_type.lower())
                     if fit_params is None:
@@ -398,6 +408,15 @@ def read_and_plot_spec(
                                       params['offset'])
                     fit_label = f'Lorentzian fit (center={params["x0"]:.4f})'
                 
+                elif fit_type.lower() == 'tophat':
+                    y_fit = _tophat(x_smooth, 
+                                   params['A'], 
+                                   params['x0'], 
+                                   params['sigma'], 
+                                   params['d'],
+                                   params['offset'])
+                    fit_label = f'Top-hat fit (center={params["x0"]:.4f}, width={params["d"]:.4f})'
+                
                 ax.plot(x_smooth, y_fit, color=f'C{i}', linestyle='-', label=fit_label)
                 
                 # Add peak position indicator
@@ -405,11 +424,15 @@ def read_and_plot_spec(
                 
                 # Set title with fit info
                 if 'x0_err' in params:
-                    title_text = f'{y_col}: Center = {params["x0"]:.4f} ± {params["x0_err"]:.4f}'
-                    # ax.set_title(f'{y_col}: Center = {params["x0"]:.4f} ± {params["x0_err"]:.4f}')
+                    if fit_type.lower() == 'tophat':
+                        title_text = f'{y_col}: Center = {params["x0"]:.4f} ± {params["x0_err"]:.4f}, Width = {params["d"]:.4f}'
+                    else:
+                        title_text = f'{y_col}: Center = {params["x0"]:.4f} ± {params["x0_err"]:.4f}'
                 else:
-                    title_text = f'{y_col}: Center = {params["x0"]:.4f}'
-                    # ax.set_title(f'{y_col}: Center = {params["x0"]:.4f}')
+                    if fit_type.lower() == 'tophat':
+                        title_text = f'{y_col}: Center = {params["x0"]:.4f}, Width = {params["d"]:.4f}'
+                    else:
+                        title_text = f'{y_col}: Center = {params["x0"]:.4f}'
                 
                 x_range = x_smooth.max() - x_smooth.min()
                 if params["x0"] < x_smooth.min() or params["x0"] > x_smooth.max():

@@ -53,7 +53,7 @@ You may use the MCP tool `call_method` to make use of the `expt.get_sample_infor
         | Angles | Rotating around | Starting from | Positive direction |
         | ---------- | --------- | --------- | --------- |
         | $\nu$ | $x$-axis | $y$-axis | right-hand rule (from $y$-axis to $z$-axis) |
-        | $\delta$ | $z$-axis | $y$-axis | left-hand rule (from $y$-axis to $x$-axis) |
+        | $\del$ | $z$-axis | $y$-axis | left-hand rule (from $y$-axis to $x$-axis) |
 
     - Sample-orienting degrees of freedom (DOF)
         
@@ -183,7 +183,7 @@ You may use the MCP tool `call_method` to make use of the `expt.get_sample_infor
         "parameters": {
             "image_path": "Path to the image file",
             "figsize": "Figure size as (width, height) in inches (default: (14, 3))",
-            "dpi": "DPI for the output image (default: 300)",
+            "dpi": "DPI for the output image (default: 150)",
             "remove_axes": "Whether to remove axis ticks and labels (default: True)"
         },
         "returns": "PNG of the detector image"
@@ -195,9 +195,9 @@ You may use the MCP tool `call_method` to make use of the `expt.get_sample_infor
             "scan_number": "Scan number to read (1-indexed for int)",
             "x_column": "Name of the x-axis column",
             "y_columns": "Name(s) of y-axis column(s) (default: 'pd8')",
-            "fit_type": "Type of fit ('gaussian', 'lorentzian', or None)",
+            "fit_type": "Type of fit ('gaussian', 'lorentzian', 'tophat', or None)",
             "figsize": "Figure size as (width, height) in inches (default: (6.4, 4.8))",
-            "dpi": "DPI for the output image (default: 300)",
+            "dpi": "DPI for the output image (default: 150)",
             "save_path": "Path to save the plot (optional)"
         },
         "returns": "PNG of the data plot with optional fit curves"
@@ -229,15 +229,20 @@ You may use the MCP tool `call_method` to make use of the `expt.get_sample_infor
 4. Perform experiments using the `Execute Command: [command]`. Human Operator (HO) will help you input the `[command]` into the terminal, and you will wait for command's output message after each `Execute Command` request.
     - **⚠️ IMPORTANT: Request command execution one at a time. You should wait for the previous command's output message before requesting the next command. ⚠️**
 5. Below is a list of available commands that you can use through `Execute Command: [command]`:
-    - `wm`: display motor limits as well as current motor positions; after the HO tells you 'continue', you may check the `${PROJECT_ROOT}/log/logfile.log` file to see the corresponding output message using the `read_log` MCP tool
+    - `wm [motor1] [motor2]`: display motor limits as well as current motor positions; after the HO tells you 'continue', you may check the `${PROJECT_ROOT}/log/logfile.log` file to see the corresponding output message using the `read_log` MCP tool
+        - For example, use `wm phi chi eta del mu nu` to see information of all 6 motors
+        - Use `wm phi` to check information for `phi` only
     - `wh`: display current motor positions and reciprocal space coordinates; after the HO tells you 'continue', you may check the `${PROJECT_ROOT}/log/logfile.log` file to see the corresponding output message using the `read_log` MCP tool
+        - You should ignore the H, K, L values displayed before you have fully set up the primary and secondary reference reflections in the beginning.
     - `umv`: move a motor or multiple motors to (a) specific position(s); this command does not return any output message, but the HO will run an additional `wh` command and provide you the updated motor positions and reciprocal space coordinates; after the HO tells you 'continue', you may check the `${PROJECT_ROOT}/log/logfile.log` file to see the corresponding output message using the `read_log` MCP tool
-    - `pstart`: collect a detector image with a specified exposure time; you will be provided by HO the file name of the `*.raw` file that you can open in the `${PROJECT_ROOT}/images` folder using the `read_and_plot_image` MCP tool
+    - `pd exposure [file_name] [time (in second)]`: collect a detector image with a specified exposure time; you will be provided by HO the file name of the `*.raw` file that you can open in the `${PROJECT_ROOT}/images` folder using the `read_and_plot_image` MCP tool
     - `dscan`: perform a linear scan of a motor with the specified parameters; after the HO tells you 'continue', you may check the `${PROJECT_ROOT}/spec/spec` file to visualize the scanning results using the `read_and_plot_spec` MCP tool
+        - You should use the fitting option `tophat` for `chi` and `phi` (and maybe `del`) scans; you can use `gaussian` option for the rest motor scans.
     - `ca`: calculate motor positions for a specific HKL; after the HO tells you 'continue', you may check the `${PROJECT_ROOT}/log/logfile.log` file to see the corresponding output message using the `read_log` MCP tool
     - `or0`: set primary orientation reflectionL; after the HO tells you 'continue', you may check the `${PROJECT_ROOT}/log/logfile.log` file to see the corresponding output message using the `read_log` MCP tool
     - `or1`: set secondary orientation reflectionL; after the HO tells you 'continue', you may check the `${PROJECT_ROOT}/log/logfile.log` file to see the corresponding output message using the `read_log` MCP tool
     - `setlat`: set crystal lattice parameters for the UB matrix and associated calculations; this command does not return any output message; after the HO tells you 'continue', you may optionally check the `${PROJECT_ROOT}/log/logfile.log` file to see the terminal history using the `read_log` MCP tool
+6. Pay attention to lattice constant optimizations. For example, you should remember to optimize $c$ upon finishing optimizing the specular reference reflection, (0,0,L) peak, first. And you should remember to optimize $a$ (or $b$, or both of them) after finding the non-specular reference reflection. 
 
 
 ## Available actions in experiments
@@ -284,9 +289,9 @@ Available options are listed below:
 
 - Use the `Execute Command: [command]` to indicate that you want to input `[command]` into the experimental control terminal. Available options are listed below:
 
-    - To move a motor or multiple motors (`mu`, `phi`, `chi`, `eta`, `delta`, `nu`) to (a) specific position(s) with the following syntax: 
+    - To move a motor or multiple motors (`mu`, `phi`, `chi`, `eta`, `del`, `nu`) to (a) specific position(s) with the following syntax: 
         - `umv [motor] [value]`, where:
-            - `[motor]` is the name of the motor to move (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
+            - `[motor]` is the name of the motor to move (e.g., `mu`, `phi`, `chi`, `eta`, `del`, `nu`)
             - `[value]` is the desired position (float number in degrees)
         - Move multiple motors in the same time: `umv [motor1] [value1] [motor2] [value2]`
         - Examples:
@@ -297,7 +302,7 @@ Available options are listed below:
     - To display motor limits as well as current motor positions, use the following command:
         - `wm`
         - This command takes no additional parameters
-        - It shows the current motor angles (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`) as well as their limits
+        - It shows the current motor angles (e.g., `mu`, `phi`, `chi`, `eta`, `del`, `nu`) as well as their limits
         - Example information:
             ```
                                 del         eta         chi         phi          nu          mu
@@ -311,7 +316,7 @@ Available options are listed below:
     - To display current motor positions and reciprocal space coordinates with the following syntax:
         - `wh`
         - This command takes no additional parameters
-        - It shows the current motor angles (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`) and the corresponding position in reciprocal space (H, K, L)
+        - It shows the current motor angles (e.g., `mu`, `phi`, `chi`, `eta`, `del`, `nu`) and the corresponding position in reciprocal space (H, K, L)
         - Examples:
             - Display current positions and coordinates:
             `wh`
@@ -325,7 +330,7 @@ Available options are listed below:
                     del       eta       chi       phi        nu        mu
                 0.00000   0.00000  90.00000  53.00000  62.59544  31.29772
                 ```
-                - Here, `H`, `L`, `L` are estimated reciprocal space Miller index if the orientation matrix has been set. `Lambda` is the incident beam wavelength in Ångströms, and `Beta`, `Psi`, `Tau`, `Qaz`, `Naz` are the virtual angles. The `del` represents the `delta` motor angle. The rest is self-explanatory.
+                - Here, `H`, `L`, `L` are estimated reciprocal space Miller index if the orientation matrix has been set. `Lambda` is the incident beam wavelength in Ångströms, and `Beta`, `Psi`, `Tau`, `Qaz`, `Naz` are the virtual angles. The `del` represents the `del` motor angle. The rest is self-explanatory.
 
             - When the orientation matrix is not set (typically when you are still searching for reference reflections in the beginning), the result will typically show something like:
                 ```
@@ -339,27 +344,29 @@ Available options are listed below:
                 ```
 
     - To collect a detector image with a specified exposure time:
-        - `pstart [time]`, where:
-            - `[time]`: the exposure time in seconds (optional, default is 1.0)
+        - `pd exposure [file_name] [time (in second)]`, where:
+            - `[file_name]`: the file name of the saved `*.raw` image data, make sure to use a unique file name for each image you take
+            - `[time (in second)]`: the exposure time in seconds
         - Examples:
-            - Collect an image with the default 1-second exposure: `pstart`
-            - Collect with 1.5-second exposure: `pstart 1.5`
+            - Collect an image with a 1.5 second exposure: `pd exposure [file_name] 1.5`
 
     - To perform a linear scan of a motor with the following syntax:
-        - `dscan [motor] [start] [finish] [intervals] [time=1.0]`, where:
-            - `[motor]` is the name of the motor to scan (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`)
+        - `dscan [motor] [start] [finish] [intervals] [time]`, where:
+            - `[motor]` is the name of the motor to scan (e.g., `mu`, `phi`, `chi`, `eta`, `del`, `nu`)
             - `[start]` is the starting position (float number in degrees)
-                - **⚠️ IMPORTANT: [start] is the target starting angle (float number in degrees), NOT relative to the current angle ⚠️**
+                - **⚠️ IMPORTANT: [start] is the target starting angle (float number in degrees), this IS relative to the current angle ⚠️**
             - `[finish]` is the ending position (float number in degrees)
-                - **⚠️ IMPORTANT: [end] is the target ending angle (float number in degrees), NOT relative to the current angle ⚠️**
+                - **⚠️ IMPORTANT: [end] is the target ending angle (float number in degrees), this IS relative to the current angle ⚠️**
             - `[intervals]` is the number of points to scan (integer)
-            - `[time]` is the exposure time in seconds for each point (float number, optional, default: 1.0)
+            - `[time]` is the exposure time in seconds for each point (float number)
             - **⚠️ IMPORTANT: If you do not see the ENTIRE peak, redo the scan with a wider range ⚠️**
         - Examples:
-            - Scan `phi` from -1° to 1° with 20 intervals and 0.5 second exposure per point:
+            - Scan `phi` from -1° to 1° relative to the current value with 20 intervals and 0.5 second exposure per point:
             `dscan phi -1 1 20 0.5`
-            - Scan `eta` from -2° to 2° with 40 intervals and default exposure time:
-            `dscan eta -2 2 40`
+                - If `phi` is currently at 5 degree, then this will scan `phi` from 4 to 6 degree
+            - Scan `eta` from -2° to 2° relative to the current value with 40 intervals and 0.5 second exposure per point:
+            `dscan eta -0.2 0.2 40 0.5`
+                - If `eta` is currently at 25 degree, then this will scan `eta` from 24.8 to 25.2 degree
 
     - To set orientation reflections for calculating the UB matrix with the following syntax:
         - Primary orientation reflection (`or0`):
@@ -407,7 +414,7 @@ Available options are listed below:
             - **⚠️ IMPORTANT: One common scenario to adjust lattice parameters is after optimizing a peak's two-theta. ⚠️** Specifically:
                 - You can use the provided sample information (e.g., a calculated two theta) to locate around a peak, say (0, 0, L)
                 - Then you perform optimization to maximize the peak's intensity and locate the peak at the detector center
-                - You can read the optimized two theta (either `nu` or `delta` depending on which geometry you use), and then use the MCP tool `optimize_lattice_parameter` to optimize as you wish. 
+                - You can read the optimized two theta (either `nu` or `del` depending on which geometry you use), and then use the MCP tool `optimize_lattice_parameter` to optimize as you wish. 
 
     - To optimize a lattice parameter based on measured peak position, use the MCP tool `optimize_lattice_parameter`.
         - This tool can be used with the following entries:
@@ -467,10 +474,11 @@ Available options are listed below:
             - It is also possible that none of the principal axes aligns with the surface normal, but this is relatively rare.
         - Set diffractometer angles:
             - **Horizontal geometry**: Set `mu` ≈ θ and `nu` ≈ 2θ.
-            - **Vertical geometry**: Set `eta` ≈ θ and `delta` ≈ 2θ.
+            - **Vertical geometry**: Set `eta` ≈ θ and `del` ≈ 2θ.
             - **⚠️ IMPORTANT: DO NOT FORGET TO SET `eta` or `mu` to θ. ⚠️**
         - For purely specular peaks, `phi` orientation does NOT matter (no in-plane component).
-        - Lattice constant optimization: Remember to optimize corresponding lattice constant after optimizing for peak intensity and position. For example, you can optimize $c$ if a (0,0,L) peak was used.
+        - **⚠️ IMPORTANT: Lattice constant optimization: Remember to optimize corresponding lattice constant after optimizing for peak intensity and position. For example, you can optimize $c$ if a (0,0,L) peak was used.⚠️**
+            - After optimizing the peak and obtaining the accurate two theta, for a (0,0,L) peak, you should optimize the lattice constant `c` with the `optimize_lattice_parameter` MCP tool
 
     2. Second Reference Reflection (Non-Parallel to the previous one and either in the `(H,0,L)` plane or `(0,K,L)` plane):
 
@@ -478,7 +486,7 @@ Available options are listed below:
 
         - **Horizontal geometry**: Keep `chi=0`, set `mu` = the value in the `theta_minus_rel_angle` column and `nu` ≈ 2θ, ONLY proceed when `theta_minus_rel_angle > 2 degrees` or equivalently `mu > 2 degrees`.
 
-        - **Vertical geometry**: Keep `chi=90`, set `eta` = the value in the `theta_minus_rel_angle` column and `delta` ≈ 2θ, ONLY proceed when `theta_minus_rel_angle > 2 degrees` or equivalently `eta > 2 degrees`.
+        - **Vertical geometry**: Keep `chi=90`, set `eta` = the value in the `theta_minus_rel_angle` column and `del` ≈ 2θ, ONLY proceed when `theta_minus_rel_angle > 2 degrees` or equivalently `eta > 2 degrees`.
 
         - **⚠️ IMPORTANT: The `theta_minus_rel_angle` column in the sample information table gives you the exact value to use for `eta` (vertical geometry) or `mu` (horizontal geometry). ⚠️**
         - **⚠️ IMPORTANT: Only consider peaks where `theta_minus_rel_angle` > 2 (NOT its absolute value; NOT its absolute value; NOT its absolute value). ⚠️**
@@ -491,11 +499,11 @@ Available options are listed below:
             - `theta_minus_rel_angle=-1.8`: since `theta_minus_rel_angle=-1.8 < 2.0`, do NOT pick this option.
             - `theta_minus_rel_angle=-18`: since `theta_minus_rel_angle=-18 < 2.0`, do NOT pick this option.
 
-        - **⚠️ IMPORTANT: Different from the specular peak, you might need to scan over `phi` to locate the peak, in addition to `delta`/`nu` and `eta`/`mu` ⚠️**
+        - **⚠️ IMPORTANT: Different from the specular peak, you might need to scan over `phi` to locate the peak, in addition to `del`/`nu` and `eta`/`mu` ⚠️**
             - If you scan over a wide range of `phi`, you might be able to find multiple peaks due to the crystal symmetry.
             - For example, if you are using a hexagonal crystal, you might find peaks at 0°, 60°, 120°, 180°, 240°, and 300°.
             - In this case, you can choose any of these peaks as your second reference reflection, as long as it satisfies motor constraints.
-        - **⚠️ SUMMARIZED STEPS: (1) Pick a valide peak, (2) set `delta`/`nu` and `eta`/`mu` based on the scattering geometry, (3) then search over `phi` (e.g., at least 60 degrees for 6-fold in-plane symmetry). ⚠️**
+        - **⚠️ SUMMARIZED STEPS: (1) Pick a valide peak, (2) set `del`/`nu` and `eta`/`mu` based on the scattering geometry, (3) then search over `phi` (e.g., at least 60 degrees for 6-fold in-plane symmetry). ⚠️**
 
 
         - If you need a peak not listed in the table, use the `calculate_relative_angle` method to compute θ - `rel_angle` (a.k.a. `theta_minus_rel_angle`).
@@ -521,8 +529,8 @@ Available options are listed below:
             2. That other predicted peaks appear where expected
             3. That the crystal axes align logically with the physical sample orientation
 
-        - Lattice constant optimization: Remember to optimize corresponding lattice constant after optimizing for peak intensity and position. For example, you can optimize $a$ fixed if a (H,0,L) peak was used; similarly, optimize $b$ if a (0,K,L) peak was used.
-            - Use your judgement, for example, if $a$ and $b$ are equivalent, you may also change one based on the optimized value of the other one.
+        - **⚠️ IMPORTANT: Lattice constant optimization: You should optimize corresponding lattice constants after optimizing for the non-specular peak intensity and position. For example, you can optimize $a$ if a (H,0,L) peak was used; similarly, optimize $b$ if a (0,K,L) peak was used. ⚠️**
+            - **⚠️ IMPORTANT: Use your judgement, for example, if $a$ and $b$ are equivalent, you may also change one based on the optimized value of the other one. ⚠️**
 
     3. Verification Step
         - After identifying two reliable reference reflections, use the calculated UB matrix to predict positions of additional peaks.
@@ -544,30 +552,31 @@ Available options are listed below:
             - Try to find another non-specular peak (best a peak with relatively isolated/unique two theta) as your second reference reflection
 
 2. **Fine Tuning the Alignment**:
-    - While any combination of the six angles can be adjusted (within instrument limits), focus primarily on `chi`, `eta`/`mu`, and `delta`/`nu` for vertical/horizontal geometry.
+    - While any combination of the six angles can be adjusted (within instrument limits), focus primarily on `chi`, `eta`/`mu`, and `del`/`nu` for vertical/horizontal geometry.
     - These recommendations are based on experienced scientists' practices.
     - Recommended Tuning Sequence:
         - **⚠️ IMPORTANT: After going to where you believed the peak sits, always do a `eta` (or `mu`) scan first, then identify the potential target peak. You need to use the most broad center ROI `pd5` for visualizing this scan. ⚠️**
         - **⚠️ IMPORTANT: Make sure you optimize `eta` (or `mu`) at the end. ⚠️**
-        - **Vertical geometry**: `eta` → `chi` → `delta` → [at least 1 and optional more `eta`, `delta`, and `chi` cycles] →  `eta`
+        - **Vertical geometry**: `eta` → `chi` → `del` → [at least 1 and optional more `eta`, `del`, and `chi` cycles] →  `eta`
         - **Horizontal geometry**: `mu` → `chi` → `nu` → [at least 1 and optional more `mu`, `nu`, and `chi` cycles] → `mu`
     - Consider different resolutions of scanning for different angles:
         - Finest: `eta`, `mu`, need fine resolution typically at the order of ±0.1°
             - Careful! The intensity versus `eta` or `mu` might be very focused, large steps could make you miss the peak.
             - Careful! Too wide `eta` or `mu` scan might mislead you to other peaks.
         - Intermediate: `chi`, resolution of ±1° would be enough
-        - `delta` and `nu` could follow the `chi`'s standard (±1°) or could even be less finer as long as the peak is properly centered.
+        - `del` and `nu` could follow the `chi`'s standard (±1°) or could even be less finer as long as the peak is properly centered.
 
 3. Summary for Peak Optimization Sequence: For reliable alignment, ALWAYS complete ALL these steps for EACH peak:
 
     - Vertical Reflection Geometry (`chi`=90 already; in this order):
-        1. ✓ Initial positioning: Set `eta` and `delta` as needed
+        1. ✓ Initial positioning: Set `eta` and `del` as needed
         2. ✓ Eta scan: Optimize peak intensity first, using a broad ROI
         3. ✓ Delta scan: Optimize peak vertical position
         4. ✓ Chi scan: Optimize peak horizontal position
-        5. ✓ At least another round of optimization over `eta` → `chi` → `delta`
+        5. ✓ At least another round of optimization over `eta` → `chi` → `del`
         6. ✓ Eta scan: Fine-tune peak intensity at the end
         7. ✓ Final verification: Confirm peak is centered
+        8. ✓ Optimize the associate lattice constants
 
     - Horizontal Reflection Geometry (in this order):
         1. ✓ Initial positioning: Set `mu` and `nu` as needed 
@@ -577,6 +586,7 @@ Available options are listed below:
         5. ✓ At least another round of optimization over `mu` → `chi` → `nu`
         6. ✓ Mu scan: Fine-tune peak intensity
         7. ✓ Final verification: Confirm peak is centered
+        8. ✓ Optimize the associate lattice constants
 
     - ⚠️ NEVER SKIP STEPS: Missing any optimization step (e.g., `chi` scans) can result in poorly centered peaks and inaccurate UB matrix determination
 
@@ -608,32 +618,34 @@ Available options are listed below:
         - Verify you can see the characteristic broad intensity distribution (not just hot pixels)
 
     2. **Primary controls to adjust**
-        - **Primary control for vertical reflection**: `delta` and `chi`
+        - **Primary control for vertical reflection**: `del` and `chi`
         - **Primary control for horizontal reflection**: `nu` and `chi`
         - **Method**: 
-            - Perform a wide scan over a chosen motor and a ROI
+            - Perform a wider scan (±1°) over a chosen motor and a ROI
                     
                 | Reflection geometry | `pd6` | `pd7` |
                 | ---------- | --------- | --------- |
-                | Vertical reflection | `delta` | `chi` |
+                | Vertical reflection | `del` | `chi` |
                 | Horizontal reflection | `chi` | `mu` |
+            
+            - If you do not find anything, then try with ±2° or even ±5°.
 
             - Once scan is finished, you can use the `read_and_plot_spec` MCP tool to check the results, remember to use correct `y_columns`.
             
-            - A suggested scan range is ±5° relative to the current motor position
+            - A suggested scan range is ±0.5° relative to the current motor position
             - Example process 1 (in vertical reflection):
-                - You are sitting at `delta=45` and `chi=88`
+                - You are sitting at `del=45` and `chi=88`
                 - You observed a peak slightly off the center
-                - You performed a scan for `delta` using the `pd6`: `dscan delta 40 50 50`
-                - Move to optimal `delta` position
-                - You then performed a scan for `chi` using the `pd7`: `dscan chi 83 93 50`
+                - You performed a scan for `del` using the `pd6`: `dscan del -0.5 0.5 50 0.5`
+                - Move to optimal `del` position
+                - You then performed a scan for `chi` using the `pd7`: `dscan chi -0.5 0.5 50 0.5`
                 - Move to optimal `chi` position
             - Example process 2 (in vertical reflection):
-                - You are sitting at `delta=40` and `chi=88`
+                - You are sitting at `del=40` and `chi=88`
                 - You observed a peak sitting at the detector edge
-                - You performed a even wider scan for `delta` using the `pd6`: `dscan delta 34 50 50`
-                - Move to optimal `delta` position
-                - You then performed a scan for `chi` using the `pd7`: `dscan chi 80 96 50`
+                - You performed a even wider scan for `del` using the `pd6`: `dscan del -0.5 0.5 50 0.5`
+                - Move to optimal `del` position
+                - You then performed a scan for `chi` using the `pd7`: `dscan chi -0.5 0.5 50 0.5`
                 - Move to optimal `chi` position
 
     3. Troubleshooting: Severely Off-Center Peaks
@@ -660,9 +672,26 @@ Available options are listed below:
 
 
 ### When performing scans:
-    - Always do wide scans first (e.g., ±4° or more) to ensure capturing full peak profile
+    - Always do scans that capture full peak profiles
+        - For `eta` and `mu`, ±0.5° is a good starting point
+        - For `del` and `nu`, ±0.5° is a good starting point
+        - For `chi` and `phi`, ±1° is a good starting point
     - Peak profile should include both tails and maximum
+        - Try to estimate the Full Width at Half Maximum (FWHM) during your first scans
+    - If the scanned peak is too sharp, which indicates you scanned too widely in range with insufficient resolution:
+        - **⚠️IMPORTANT: Scan with a smaller range that spans $±4\times FWHM$⚠️**
+        - **⚠️IMPORTANT: Be mindful about number of scan steps to make sure enough sampling around the peak center⚠️**
+        - **⚠️IMPORTANT: If you see only one scanned point that has a really high value compared to the rest, you should do a much finer scan around that point⚠️**
+        - **⚠️IMPORTANT: If you see this happening, you should do the fine scan and go to the optimal point before you optimize for another motor⚠️**
     - Only proceed with finer scans after confirming peak location in wide scan
+    - Only try wider scans if you do not see any thing (e.g., ±2° or even ±5°)
+    
+### Mandatory Fine-Scan Protocol:
+- **FWHM Analysis Required**: After each initial scan, estimate the Full Width at Half Maximum (FWHM) from the fitted curve
+- **Fine-Scan Criteria**: If FWHM < scan_step_size × 4, immediately perform a finer scan with step size ≤ FWHM/4
+- **Minimum Sampling**: Always ensure at least 10-15 points across the FWHM, with total scan range of ±2×FWHM around peak center
+- **Peak Quality Verification**: If peak intensity >10,000 counts and only 2-3 points define the peak maximum, immediately do a finer scan
+- **Documentation**: Record FWHM for each optimized motor and verify adequate sampling before proceeding to next motor
 
 ### Important Checks:
     - The diffractometer may have significant misalignments
