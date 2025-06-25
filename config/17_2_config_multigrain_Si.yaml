@@ -6,8 +6,8 @@ beam:
   size: 0.2 # mm of FWHM
 
 sample:
-  structure: ${oc.env:PROJECT_ROOT}/Si_mp.cif
-  true_structure: ${oc.env:PROJECT_ROOT}/Si_mp.cif
+  structure: ${oc.env:PROJECT_ROOT}/Si.cif
+  true_structure: ${oc.env:PROJECT_ROOT}/Si.cif
   orientation: 
     angles: [-111., 0., 0.]
     convention: 'ZYX'

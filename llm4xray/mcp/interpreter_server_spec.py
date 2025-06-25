@@ -5,7 +5,7 @@ Model context protocol (MCP) created by Claude-3.7
 import importlib.util
 import os
 import sys
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
 import inspect
 import ast
 import argparse
@@ -26,6 +26,11 @@ from mcp.server.sse import SseServerTransport
 import uvicorn
 
 from llm4xray.mcp.log_helpers import read_log_lines
+from llm4xray.mcp.mcp_helpers import (
+    list_directory_contents,
+    format_directory_report,
+    find_recent_files
+)
 
 # Add the directory containing xrayexpt_spec.py to the Python path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -75,71 +80,6 @@ def get_module_functions(module):
     return functions
 
 @mcp.tool()
-def read_log(
-    log_file_path: Optional[str] = None, 
-    lines: int = 10, 
-    ctx: Context = None
-) -> dict:
-    """
-    Read the last N lines from a log file in a safe, read-only manner.
-    
-    Args:
-        log_file_path (str, optional): Path to the log file. If not provided, 
-                                     uses LOG_FILE_PATH environment variable
-        lines (int): Number of lines to read from the end of the file (default: 10)
-        ctx (Context): MCP tool context
-    
-    Returns:
-        dict: Dictionary containing the log lines and metadata
-    """
-    
-    # Determine the log file path
-    if log_file_path is None:
-        log_file_path = os.environ.get('LOG_FILE_PATH')
-        if log_file_path is None:
-            raise ValueError(
-                "No log file path provided and LOG_FILE_PATH environment variable is not set"
-            )
-    
-    # Validate that the file exists
-    if not os.path.exists(log_file_path):
-        raise FileNotFoundError(f"Log file not found: {log_file_path}")
-    
-    # Validate lines parameter
-    if not isinstance(lines, int) or lines <= 0:
-        raise ValueError("Lines parameter must be a positive integer")
-    
-    try:
-        # Read the log lines
-        log_lines = read_log_lines(log_file_path, lines)
-        
-        # Get file metadata
-        file_stat = os.stat(log_file_path)
-        file_size = file_stat.st_size
-        last_modified = file_stat.st_mtime
-        
-        return {
-            "status": "success",
-            "file_path": log_file_path,
-            "lines_requested": lines,
-            "lines_returned": len(log_lines),
-            "log_lines": log_lines,
-            "file_size_bytes": file_size,
-            "last_modified_timestamp": last_modified,
-            "message": f"Successfully read {len(log_lines)} lines from {log_file_path}"
-        }
-        
-    except Exception as e:
-        return {
-            "status": "error",
-            "file_path": log_file_path,
-            "lines_requested": lines,
-            "error": str(e),
-            "error_type": type(e).__name__,
-            "message": f"Failed to read log file: {str(e)}"
-        }
-
-@mcp.tool()
 def load_env(env_file: str, ctx: Context = None) -> dict:
     """
     Load environment variables from the specified .env file.
@@ -165,7 +105,7 @@ def load_env(env_file: str, ctx: Context = None) -> dict:
     loaded_vars = {
         key: value 
         for key, value in os.environ.items() 
-        if any(key.startswith(prefix) for prefix in ['PROJECT_', 'MCP_', 'XRAY_'])  # Optional: filter relevant vars
+        if any(key.startswith(prefix) for prefix in ['PROJECT_', 'MCP_', 'XRAY_', 'LOG_'])  # Optional: filter relevant vars
     }
 
     return loaded_vars
@@ -566,7 +506,7 @@ def execute_command(command: str, object_name: str, session_id: str = None, ctx:
     Execute a terminal-like command on an experiment object.
     
     Args:
-        command: The command to execute (e.g., "mv mu 10.5", "dscan eta -1 1 20", "pstart 2.0")
+        command: The command to execute (e.g., "mv mu 10.5", "dscan eta -1 1 20", "pd_exposure 2.0")
         object_name: The name of the stored experiment object to operate on
         session_id: The session ID to use
     
@@ -574,7 +514,7 @@ def execute_command(command: str, object_name: str, session_id: str = None, ctx:
         - mv [motor] [pos]: Move a motor to the specified position
         - mvr [motor] [pos]: Move a motor by a relative amount
         - dscan [motor] [start] [finish] [intervals] [time]: Perform a scan
-        - pstart [time] [save;optional] [colormap;optional]: Collect detector image with specified exposure time
+        - pd_exposure [time] [save;optional] [colormap;optional]: Collect detector image with specified exposure time
         - ca [H] [K] [L]: Calculate motor positions for specified HKL
         - freeze [motor] [angle]: Freeze a motor value for motor position calculation
         - setlat [a] [b] [c] [alpha] [beta] [gamma]: Set lattice parameters
@@ -584,6 +524,9 @@ def execute_command(command: str, object_name: str, session_id: str = None, ctx:
         - wh: Show motor angles and reciprocal space coordinates
         - help: List available commands
     """
+
+    PROJECT_ROOT = os.environ.get("PROJECT_ROOT", os.getcwd())
+
     # Validate session
     if not session_id:
         return "Session ID is required to execute a command."
@@ -614,8 +557,8 @@ def execute_command(command: str, object_name: str, session_id: str = None, ctx:
             help_text = """
 Available commands:
 - umv [motor1] [pos1] [motor2] [pos2] ...: Move (a) motor(s) to the specified position(s)
-- dscan [motor] [start] [finish] [intervals] [time]: Perform a scan
-- pstart [time] [save;optional] [colormap;optional]: Collect detector image with specified exposure time
+- dscan [motor] [start] [finish] [intervals] [time] [output_filename]: Perform a scan for a motor and save results to an image file
+- pd_exposure [output_filename] [time]: Collect detector image with specified exposure time and save to an image file
 - ca [H] [K] [L]: Calculate motor positions for specified HKL
 - freeze [motor] [angle]: Freeze a motor value for motor position calculation
 - unfreeze [motor]: Unfreeze a motor for motor position calculation
@@ -624,12 +567,13 @@ Available commands:
 - or1 [H] [K] [L]: Set current position as secondary orientation reflection
 - ubr [H] [K] [L]: Move to HKL while updating screen
 - wh: Show motor angles and reciprocal space coordinates
+- wm: Show motor limits and current positions
 - help: Show this help message
 
 Example usage:
 - umv eta 10.5
 - dscan phi -1 1 20 0.5
-- pstart 2.0
+- pd_exposure 2.0
 - ca 1 0 1
 - setlat 5.431 5.431 5.431 90 90 90
 """
@@ -661,7 +605,7 @@ Example usage:
             
             method_kwargs = motor_positions
             
-        elif cmd == "pstart":
+        elif cmd == "pd_exposure":
             # Default parameters
             method_kwargs = {"time": 1.0}
             
@@ -684,8 +628,8 @@ Example usage:
                 save_match = re.search(r'save=([^\s]+)', full_command)
             
             # if save_match:
-            #     method_kwargs["save_path"] = save_match.group(1)
-            save_path = save_match.group(1) if save_match else None
+            #     method_kwargs["output_filename"] = save_match.group(1)
+            output_filename = save_match.group(1) if save_match else None
             
             # Parse colormap
             colormap_match = re.search(r'colormap=([^\s]+)', full_command)
@@ -746,8 +690,8 @@ Example usage:
                 save_match = re.search(r'save=([^\s]+)', full_remaining)
             
             # if save_match:
-            #     method_kwargs["save_path"] = save_match.group(1)
-            save_path = save_match.group(1) if save_match else None
+            #     method_kwargs["output_filename"] = save_match.group(1)
+            output_filename = save_match.group(1) if save_match else None
             
             # Parse roi parameter
             roi_match = re.search(r'roi=([^\s]+)', full_remaining)
@@ -806,7 +750,7 @@ Example usage:
             
             method_args = [a, b, c, alpha, beta, gamma]
             
-        elif cmd == "wh":
+        elif cmd == "wh" or cmd == "wm":
             # These commands take no arguments
             pass
             
@@ -838,7 +782,7 @@ Example usage:
         # Process the result based on its type
         if isinstance(result, dict):
             
-            # process pstart result to create an image
+            # process pd_exposure result to create an image
             if "image" in result:
                 image_data = result["image"]
                     
@@ -863,16 +807,18 @@ Example usage:
                 # Remove axis labels and ticks for cleaner look
                 ax.set_xticks([])
                 ax.set_yticks([])
+                ax.set_xlim(0, image_data.shape[1]-1)
+                ax.set_ylim(0, image_data.shape[0]-1)
                 
                 # Save to file if requested
-                if save_path is not None:
+                if output_filename is not None:
                     # Ensure the directory exists
-                    save_dir = os.path.dirname(save_path)
+                    save_dir = os.path.dirname(output_filename)
                     if save_dir and not os.path.exists(save_dir):
                         os.makedirs(save_dir)
                         
                     # Save the figure
-                    fig.savefig(save_path, bbox_inches='tight', dpi=150)
+                    fig.savefig(output_filename, bbox_inches='tight', dpi=150)
                 
                 # Convert to PNG for returning
                 buf = io.BytesIO()
@@ -899,12 +845,12 @@ Example usage:
                 fit_type = scan_details.get('fit_type', None)
                 fit_params = scan_details.get('fit_params', None)
                 
-                num_rois = len(scan_results)
+                num_rows = len(scan_results)
                 # Create figure
-                fig = plt.figure(figsize=(6.4, 4.8 * num_rois))
-                axes = fig.subplots(num_rois, 1)
+                fig = plt.figure(figsize=(6.4, 4.8 * num_rows))
+                axes = fig.subplots(num_rows, 1)
                 for i_roi, roi_name in enumerate(scan_results.keys()):
-                    ax = axes[i_roi] if num_rois > 1 else axes
+                    ax = axes[i_roi] if num_rows > 1 else axes
                     # Set plot labels and title
                     ax.set_xlabel(param_name)
                     ax.set_ylabel('Intensity')
@@ -964,12 +910,12 @@ Example usage:
                 
                 
                 # Save to file if requested
-                if save_path is not None:
-                    save_dir = os.path.dirname(save_path)
+                if output_filename is not None:
+                    save_dir = os.path.dirname(output_filename)
                     if save_dir and not os.path.exists(save_dir):
                         os.makedirs(save_dir)
                         
-                    plt.savefig(save_path, bbox_inches='tight', dpi=150)
+                    plt.savefig(output_filename, bbox_inches='tight', dpi=150)
                 
                 # Convert plot to image format that LLM can understand
                 buf = io.BytesIO()

@@ -435,7 +435,7 @@ class XrayExperimentSPEC:
             beam_stop=self.diffractometer.beam_stop_mask.detach().cpu().numpy(),
             exposure_time=exposure_time,
             effects='all'
-        )
+        ).apply_effects()
         return image.get_image()
     
     def _get_hkl(self,):
@@ -468,16 +468,18 @@ class XrayExperimentSPEC:
         output = {}    
         last_scan = None    # Also initialize last_scan to be safe
         try:
-            scan_params = np.linspace(float(start), float(finish), int(intervals)).astype('float').tolist()
             
             if roi_name is None:
                 roi_name = list(self.rois.keys())[0]
             _roi = self.rois[roi_name]
             scan_results = {roi_name: []}
             original_param_value = getattr(self.diffractometer.diff_status, motor)
+            scan_params = np.linspace(float(start) + original_param_value, 
+                                      float(finish) + original_param_value, 
+                                      int(intervals)).astype('float').tolist()
             for param_value in scan_params:
                 self._mv(**{motor: param_value})
-                image = self._get_detector_image(exposure_time=time).get_image()
+                image = self._meas(exposure_time=time)
                 scan_results[roi_name].append(float(image[_roi.roi_x_min:_roi.roi_x_max, 
                                                           _roi.roi_z_min:_roi.roi_z_max].sum()))
             self._mv(**{motor: original_param_value})  # Reset the motor to its original position
@@ -960,7 +962,7 @@ class XrayExperimentSPEC:
         }
         return output
     
-    def pstart(self, time=1.0, save_path=None, colormap='viridis'):
+    def pd_exposure(self, filename, time, colormap='viridis'):
         """
         Collect detector image for an exposure time of [time] seconds and return
         an object that can be visualized by LLM.
