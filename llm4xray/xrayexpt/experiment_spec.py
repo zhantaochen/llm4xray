@@ -53,12 +53,7 @@ class XrayExperimentSPEC:
             'size': (1.0, 1.0, 1.0), # mm
         }
         
-        self._default_roi_params = {
-            'center_roi': {
-                'x_range': (128 // 4, 128 - 128 // 4), # x_min, x_max
-                'z_range': (128 // 4, 128 - 128 // 4), # z_min, z_max
-            }
-        }
+        self._default_roi_params = {}
         
         self.beam_params = self._default_beam_params.copy()
         if beam_params is not None:
@@ -405,7 +400,8 @@ class XrayExperimentSPEC:
 
     def _mv(self, **kwargs):
         self.diffractometer.update_diff_status(**kwargs)
-        return self.diffractometer.get_current_diffractometer_status()
+        # return self.diffractometer.get_current_diffractometer_status()
+        return self.wm()
 
     def _get_detector_image(self, exposure_time: float=1.0):
         q_vectors_sample = self.diffractometer.cur_q_vectors_sample
@@ -451,7 +447,7 @@ class XrayExperimentSPEC:
     def _get_virtual_angles(self,):
         return self.hklcalc.get_virtual_angles(self.motor_pos)
     
-    def dscan(self, motor, start, finish, intervals=20, time=1.0, fit=None, roi_name=None):
+    def dscan(self, motor, start, finish, intervals, time, roi_name, fit=None):
         """
         Perform a scan on the specified parameter.
         
@@ -461,6 +457,8 @@ class XrayExperimentSPEC:
             finish (float): the maximum value of the parameter
             intervals (int): the number of points to scan
             time (float): exposure time for each point
+            roi_name (str): the name of the ROI to use for the scan
+            fit (str, optional): type of fit to apply to the scan results, e.g., 'gaussian', 'lorentzian', 'tophat'
             
         Returns:
             dict: A dictionary containing self, success status, message, and optional plot image
@@ -480,8 +478,8 @@ class XrayExperimentSPEC:
             for param_value in scan_params:
                 self._mv(**{motor: param_value})
                 image = self._meas(exposure_time=time)
-                scan_results[roi_name].append(float(image[_roi.roi_x_min:_roi.roi_x_max, 
-                                                          _roi.roi_z_min:_roi.roi_z_max].sum()))
+                scan_results[roi_name].append(float(image.T[_roi.roi_x_min:_roi.roi_x_max,
+                                                            _roi.roi_z_min:_roi.roi_z_max].sum()))
             self._mv(**{motor: original_param_value})  # Reset the motor to its original position
             # Store scan results
             last_scan = {
@@ -498,8 +496,8 @@ class XrayExperimentSPEC:
                     curve_fitter = FitUtils(min_snr=2.0)
                     for roi_name, intensity_value in scan_results.items():
                         _fit_params = curve_fitter.fit_curve(x=scan_params, 
-                                                            y=intensity_value, 
-                                                            curve_type=fit)
+                                                             y=intensity_value, 
+                                                             curve_type=fit)
                         last_scan['fit_params'][roi_name] = _fit_params
                         message += f"\nFit parameters for {roi_name}: {_fit_params}"
                 except Exception as e:
@@ -962,7 +960,7 @@ class XrayExperimentSPEC:
         }
         return output
     
-    def pd_exposure(self, filename, time, colormap='viridis'):
+    def pd_exposure(self, time, colormap='viridis'):
         """
         Collect detector image for an exposure time of [time] seconds and return
         an object that can be visualized by LLM.

@@ -36,30 +36,6 @@ def _tophat(x, A, x0, sigma, d, offset=0):
     
     return result
 
-def _tophat(x, A, x0, sigma, d, offset=0):
-    """
-    Top-hat convolution function using error functions.
-    
-    Args:
-        x: Input array
-        A: Amplitude parameter
-        x0: Center position
-        sigma: Width parameter (related to Gaussian broadening)
-        d: Half-width of the top-hat function
-        offset: Vertical offset
-    
-    Returns:
-        Function values at x
-    """
-    from scipy.special import erf
-    
-    result = A * (
-        -erf((-d + 2 * (x - x0)) / (2 * np.sqrt(2) * sigma)) +
-         erf((d + 2 * (x - x0)) / (2 * np.sqrt(2) * sigma))
-    ) / (2 * d) + offset
-    
-    return result
-
 
 def _calculate_r_squared(y_actual, y_predicted):
     """

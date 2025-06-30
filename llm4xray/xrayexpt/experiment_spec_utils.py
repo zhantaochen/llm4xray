@@ -10,6 +10,30 @@ def lorentzian(x, a, x0, gamma, offset=0):
     """Lorentzian function with amplitude, center, width, and offset parameters."""
     return a * gamma**2 / ((x - x0)**2 + gamma**2) + offset
 
+def tophat(x, A, x0, sigma, d, offset=0):
+    """
+    Top-hat convolution function using error functions.
+    
+    Args:
+        x: Input array
+        A: Amplitude parameter
+        x0: Center position
+        sigma: Width parameter (related to Gaussian broadening)
+        d: Half-width of the top-hat function
+        offset: Vertical offset
+    
+    Returns:
+        Function values at x
+    """
+    from scipy.special import erf
+    
+    result = A * (
+        -erf((-d + 2 * (x - x0)) / (2 * np.sqrt(2) * sigma)) +
+         erf((d + 2 * (x - x0)) / (2 * np.sqrt(2) * sigma))
+    ) / (2 * d) + offset
+    
+    return result
+
 class FitUtils:
     def __init__(self, min_snr=2.0):
         """
@@ -85,6 +109,24 @@ class FitUtils:
                     p0=[max_val, peak_x, width_est/2, noise_level],  # Width parameter is half-width at half-maximum
                     bounds=([0, min(x), 0, 0], [np.inf, max(x), (max(x)-min(x)), np.inf])
                 )
+            elif curve_type == 'tophat':
+                # Initial guess: [A, x0, sigma, d, offset]
+                p0 = [
+                    y.max(),  # A: amplitude
+                    peak_x,       # x0: center position
+                    (x.max()-x.min()) * 0.1,  # sigma: width parameter
+                    (x.max()-x.min()) * 0.2,  # d: half-width of top-hat
+                    y.min()           # offset: baseline
+                ]
+                
+                # Parameter bounds (optional, can help with convergence)
+                bounds = (
+                    [0, np.min(x), 0, 0, -np.inf],           # Lower bounds
+                    [np.inf, np.max(x), np.inf, (x.max()-x.min()), np.inf]  # Upper bounds
+                )
+                
+                popt, pcov = curve_fit(tophat, x, y, 
+                                    p0=p0, bounds=bounds)
             else:
                 raise ValueError("curve_type must be 'gaussian' or 'lorentzian'")
             
@@ -111,6 +153,16 @@ class FitUtils:
                     'x0': float(popt[1]),
                     'gamma': float(popt[2]),
                     'offset': float(popt[3]),
+                    'snr': float(snr),
+                    'rel_errors': [float(re) for re in relative_errors]
+                }
+            elif curve_type == 'tophat':
+                result = {
+                    'a': float(popt[0]),
+                    'x0': float(popt[1]),
+                    'sigma': float(popt[2]),
+                    'd': float(popt[3]),
+                    'offset': float(popt[4]),
                     'snr': float(snr),
                     'rel_errors': [float(re) for re in relative_errors]
                 }

@@ -24,6 +24,7 @@ def create_experiment(config_path=None):
 
     if config_path is None:
         config_path = default_config_path
+    config_path = Path(config_path)
     config = OmegaConf.load(config_path)
     experiment = XrayExperimentSPEC(
         beam_params=config.beam,
