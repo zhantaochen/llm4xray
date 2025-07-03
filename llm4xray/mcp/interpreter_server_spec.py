@@ -757,9 +757,7 @@ Example usage:
             # process pd_exposure result to create an image
             if "image" in result:
                 image_data = result["image"]
-                    
-                # Create a figure with the right size
-                height, width = image_data.shape
+                
                 figsize = (8, 8)  # Standard size for better visibility
                 
                 # Create the plot
@@ -795,7 +793,8 @@ Example usage:
                         os.makedirs(save_dir)
                         
                     # Save the figure
-                    fig.savefig(output_filename, bbox_inches='tight', dpi=150)
+                    fig.savefig(output_filename, format='png', bbox_inches='tight', dpi=150)
+                    np.save(output_filename.replace('.png', '.npy'), image_data)
                 
                 # Convert to PNG for returning
                 buf = io.BytesIO()
@@ -906,7 +905,14 @@ Example usage:
                     if save_dir and not os.path.exists(save_dir):
                         os.makedirs(save_dir)
                         
-                    plt.savefig(output_filename, bbox_inches='tight', dpi=150)
+                    plt.savefig(output_filename, format='png', bbox_inches='tight', dpi=150)
+                    np.save(
+                        output_filename.replace('.png', '.npy'),
+                        {
+                            'scan_params': scan_params,
+                            'scan_results': scan_results[roi_name]
+                        }
+                    )
                 
                 # Convert plot to image format that LLM can understand
                 buf = io.BytesIO()

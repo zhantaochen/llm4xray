@@ -310,7 +310,7 @@ class XRDCalculator(AbstractDiffractionPatternCalculator):
 import torch
 
 class TorchXRDCalculator(torch.nn.Module):
-    def __init__(self, structure, wavelength="CuKa", symprec: float = 0, debye_waller_factors=None, weight=1.0, q_sigma=0.2, anisotropy_factors=None):
+    def __init__(self, structure, wavelength="CuKa", symprec: float = 0, debye_waller_factors=None, weight=1.0, q_sigma=0.05, anisotropy_factors=None):
         super().__init__()
         self.xrd_calculator = XRDCalculator(wavelength, symprec, debye_waller_factors)
         self.structure = structure
@@ -353,7 +353,7 @@ class TorchXRDCalculator(torch.nn.Module):
             pdist = diff_vectors.norm(dim=-1)
             output_intensity = (torch.exp(-pdist**2 / (2 * q_sigma**2)) * self.q_intensities_flat.unsqueeze(0)).sum(dim=-1)
         
-        output_intensity = output_intensity.reshape(shape) * self.weight
+        output_intensity = output_intensity.reshape(shape) * self.weight * 1e2 # Scale factor for realistic intensity
         return output_intensity
     
     def __add__(self, other):

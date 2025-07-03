@@ -711,7 +711,7 @@ class XrayExperimentSPEC:
         
         return angle_deg
 
-    def evaluate_alignment(self,):
+    def evaluate_alignment_error(self,):
         """
         Evaluate the alignment of the sample by calculating the minimum relative angle
         """
@@ -722,6 +722,39 @@ class XrayExperimentSPEC:
             R_pred, R_target, symm_ops
         )
         return f"Relative angle from the truth is {ang} degrees."
+    
+    def evaluate_lattice_error(self,):
+        """
+        Evaluate the error in the lattice parameters by comparing the current sample structure
+        with the true structure.
+        
+        Returns:
+            str: A message indicating the error in lattice parameters.
+        """
+        if self.sample.true_structure is None:
+            return "True structure is not defined. Cannot evaluate lattice error."
+        
+        current_lattice = self.sample.structure.lattice
+        true_lattice = self.sample.true_structure.lattice
+        
+        # Calculate relative errors in lattice parameters
+        a_error = current_lattice.a - true_lattice.a
+        b_error = current_lattice.b - true_lattice.b
+        c_error = current_lattice.c - true_lattice.c
+
+        return f"Lattice parameter errors: a: {a_error:f} Å, b: {b_error:f} Å, c: {c_error:f} Å"
+    
+    def reveal_true_offsets(self,):
+        message = (
+            f"True offsets for the sample structure are:\n"
+            f"  chi: {self.diffractometer.diff_status.chi_diff:f} degrees\n"
+            f"  phi: {self.diffractometer.diff_status.phi_diff:f} degrees\n"
+            f"  del: {self.diffractometer.diff_status.delta_diff:f} degrees\n"
+            f"  eta: {self.diffractometer.diff_status.eta_diff:f} degrees\n"
+            f"  nu : {self.diffractometer.diff_status.nu_diff:f} degrees\n"
+            f"  mu : {self.diffractometer.diff_status.mu_diff:f} degrees\n"
+        )
+        return message
 
     def setlat(self, a, b, c, alpha, beta, gamma):
         """

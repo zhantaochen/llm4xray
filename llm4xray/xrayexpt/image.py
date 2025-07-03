@@ -302,12 +302,12 @@ class DetectorImage:
             # Add small constant to avoid log(0)
             plt_data = np.log10(self._image + 1e-10)
             plt.imshow(plt_data, cmap=cmap, 
-                       vmin=0.0, vmax=np.percentile(self._image, 99),
+                       vmin=0.0, vmax=np.percentile(self._image, 99.999),
                        origin='lower', **kwargs)
             plt.colorbar(label='Log10(Intensity)')
         else:
             plt.imshow(self._image, cmap=cmap, 
-                       vmin=0.0, vmax=np.percentile(self._image, 99), 
+                       vmin=0.0, vmax=np.percentile(self._image, 99.999), 
                        origin='lower', **kwargs)
             plt.colorbar(label='Intensity')
         
