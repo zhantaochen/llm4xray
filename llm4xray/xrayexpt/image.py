@@ -60,7 +60,7 @@ class DetectorImage:
             'gain_variation': 0.02,         # fractional variation
             'dead_pixel_fraction': 0.001,   # fraction of pixels
             'hot_pixel_fraction': 0.001,    # fraction of pixels
-            'saturation': 10000,                          # saturation level in ADU
+            'saturation': 1e15,                          # saturation level in ADU
             'background_level': self.ADU_per_photon,      # baseline ADU
         }
         
@@ -159,7 +159,7 @@ class DetectorImage:
         hot_mask = np.random.rand(*self._image.shape) < hot_fraction
         
         if hot_values is None:
-            hot_values = self.artifact_params['saturation']
+            hot_values = self._image.max()
         
         # Apply masks
         self._image[dead_mask] = 0
@@ -302,12 +302,14 @@ class DetectorImage:
             # Add small constant to avoid log(0)
             plt_data = np.log10(self._image + 1e-10)
             plt.imshow(plt_data, cmap=cmap, 
-                       vmin=0.0, vmax=np.percentile(self._image, 99.999),
+                    #    vmin=0.0, 
+                       vmax=np.percentile(self._image, 99.9),
                        origin='lower', **kwargs)
             plt.colorbar(label='Log10(Intensity)')
         else:
             plt.imshow(self._image, cmap=cmap, 
-                       vmin=0.0, vmax=np.percentile(self._image, 99.999), 
+                    #    vmin=0.0, 
+                       vmax=np.percentile(self._image, 99.9), 
                        origin='lower', **kwargs)
             plt.colorbar(label='Intensity')
         
