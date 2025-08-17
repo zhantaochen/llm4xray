@@ -1,11 +1,40 @@
 import numpy as np
 from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
 from pymatgen.core.structure import Structure
+import spglib
 
 try:
     from posym import PointGroup
 except ImportError:
     print("posym is not installed. Please install it to use symmetry functions.")
+
+
+def get_equivalent_hkls_spglib(hkl, structure):
+    """
+    Use spglib to generate equivalent reflections
+    """
+
+    lattice = structure.lattice.matrix.tolist() 
+    positions = structure.frac_coords.tolist() 
+    numbers = structure.atomic_numbers 
+    
+    cell = (lattice, positions, numbers)
+    
+    symmetry = spglib.get_symmetry(cell, symprec=1e-7)
+    rotations = symmetry['rotations']
+    
+
+    hkl = np.array(hkl)
+    equivalent_hkls = set()
+
+    for rot in rotations:
+        # Reciprocal space operation is inverse transpose
+        rot_recip = np.linalg.inv(rot).T
+        hkl_equiv = np.dot(rot_recip, hkl).round().astype(int)
+        equivalent_hkls.add(tuple(hkl_equiv.tolist()))
+        equivalent_hkls.add(tuple((-hkl_equiv).tolist())) # add Friedel pair
+
+    return sorted(equivalent_hkls)
 
 def get_symmetry_operations(structure: Structure, proper: bool=True) -> np.ndarray:
     """
@@ -34,6 +63,10 @@ def get_symmetry_operations(structure: Structure, proper: bool=True) -> np.ndarr
         # Remove improper rotations (determinant = -1)
         symm_ops = np.array([op for op in _symm_ops if np.linalg.det(op) > 0])
     
+    # inv_symm_ops = np.einsum('ij, njk->nik', -np.eye(3), symm_ops)
+
+    # symm_ops = np.concatenate((symm_ops, inv_symm_ops), axis=0)
+
     check_flag = np.allclose(np.einsum('lij,lik->ljk', symm_ops, symm_ops), np.eye(3).reshape(1, 3, 3), atol=1e-5)
 
     if not check_flag:

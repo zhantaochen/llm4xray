@@ -10,6 +10,7 @@ import inspect
 import ast
 import argparse
 import uuid
+from datetime import datetime
 
 import io
 import matplotlib.pyplot as plt
@@ -785,9 +786,14 @@ Example usage:
                 ax.set_xlim(0, image_data.shape[1]-1)
                 ax.set_ylim(0, image_data.shape[0]-1)
                 
+                # Add timestamp to the plot (YYMMDD-HHmm format)
+                timestamp = datetime.now().strftime("%y%m%d-%H%M")
+
                 # Save to file if requested
                 if output_filename is not None:
                     # Ensure the directory exists
+                    if '.png' not in output_filename:
+                        output_filename = os.path.join(PROJECT_ROOT, 'figures', output_filename + f'_{timestamp}.png')
                     save_dir = os.path.dirname(output_filename)
                     if save_dir and not os.path.exists(save_dir):
                         os.makedirs(save_dir)
@@ -899,8 +905,13 @@ Example usage:
                         except (KeyError, IndexError):
                             pass
                 
+                # Add timestamp to the plot (YYMMDD-HHmm format)
+                timestamp = datetime.now().strftime("%y%m%d-%H%M")
+
                 # Save to file if requested
                 if output_filename is not None:
+                    if '.png' not in output_filename:
+                        output_filename = os.path.join(PROJECT_ROOT, 'figures', output_filename + f'_{timestamp}.png')
                     save_dir = os.path.dirname(output_filename)
                     if save_dir and not os.path.exists(save_dir):
                         os.makedirs(save_dir)

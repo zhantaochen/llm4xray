@@ -478,8 +478,9 @@ class XrayExperimentSPEC:
             for param_value in scan_params:
                 self._mv(**{motor: param_value})
                 image = self._meas(exposure_time=time)
-                scan_results[roi_name].append(float(image.T[_roi.roi_x_min:_roi.roi_x_max,
-                                                            _roi.roi_z_min:_roi.roi_z_max].sum()))
+                value = image.T[_roi.roi_x_min:_roi.roi_x_max,
+                                _roi.roi_z_min:_roi.roi_z_max].sum()
+                scan_results[roi_name].append(float(value))
             self._mv(**{motor: original_param_value})  # Reset the motor to its original position
             # Store scan results
             last_scan = {
