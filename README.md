@@ -1,14 +1,30 @@
 # Code Repository: An Agentic Artificially Intelligent X-ray Scientist
 
-For best experience on Code Ocean, we strongly recommend launching a cloud workstation with Visual Studio Code (vscode).
-
-**Note:** Clicking "Reproducible Run" will execute the GUI script, but the URL will not be directly accessible due to cloud environment limitations. Please launch the vscode workstation and open the GUI there.
+This code repository is for the work "An Agentic Artificially Intelligent X-ray Scientist" currently available online as a preprint at: [https://doi.org/10.21203/rs.3.rs-7456716/v1](https://doi.org/10.21203/rs.3.rs-7456716/v1).
 
 Before proceeding, please install this package by
 ```
-cd code
 pip install -e .
 ```
+and also other dependencies listed below:
+```
+    anywidget==0.9.18
+    ase==3.26.0
+    diffcalc-core==0.4.0
+    matplotlib==3.10.6
+    mcp==1.9.2
+    numpy==2.3.3
+    omegaconf==2.3.0
+    pandas==2.3.2
+    panel==1.7.1
+    plotly==6.3.0
+    pymatgen==2025.6.14
+    scipy==1.16.2
+    torch==2.6.0
+```
+Package versions are not strictly required here. Any recent versions should generally work, though the ones listed above have been tested and confirmed to work well.
+
+You will also need a project root folder, please find the template project folder in `assets/project_root_template`.
 
 ## Overview
 
@@ -27,13 +43,6 @@ Start by reviewing the Jupyter notebook `simulator_demo.ipynb`, which demonstrat
 ### 2. Running the Interactive GUI
 
 The simulator includes a web-based graphical interface for interactive exploration.
-
-**Note:** Due to cloud environment limitations, the GUI can only be run through the vscode option and before running the following commands, make sure that you first execute the following command:
-```
-export BOKEH_ALLOW_WS_ORIGIN=live.codeocean.com
-```
-
-If you still encounter trouble running this GUI, please download the code and run it locally with the required dependencies installed.
 
 **Launch the GUI:**
 ```bash
@@ -102,13 +111,13 @@ This starts a Server-Sent Events (SSE) server that LibreChat can connect to, ena
 
 ## Real Beamline Integration
 
-For actual beamline experiments, we provide a specialized script for SSRL Beamline 17-2:
+For actual beamline experiments, we provide a specialized MCP server for SSRL Beamline 17-2:
 
 ```bash
 python llm4xray/mcp/interpreter_server_ssrl172.py
 ```
 
-This script adapts the virtual simulator interface for real experimental hardware.
+This script adapts the virtual simulator interface for real experimental hardware. However, you may still need to write customized functions to allow AI to communicate with your local beamline.
 
 ## Architecture Overview
 
