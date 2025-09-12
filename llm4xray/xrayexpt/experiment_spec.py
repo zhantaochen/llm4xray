@@ -53,12 +53,7 @@ class XrayExperimentSPEC:
             'size': (1.0, 1.0, 1.0), # mm
         }
         
-        self._default_roi_params = {
-            'center_roi': {
-                'x_range': (128 // 4, 128 - 128 // 4), # x_min, x_max
-                'z_range': (128 // 4, 128 - 128 // 4), # z_min, z_max
-            }
-        }
+        self._default_roi_params = {}
         
         self.beam_params = self._default_beam_params.copy()
         if beam_params is not None:
@@ -405,7 +400,8 @@ class XrayExperimentSPEC:
 
     def _mv(self, **kwargs):
         self.diffractometer.update_diff_status(**kwargs)
-        return self.diffractometer.get_current_diffractometer_status()
+        # return self.diffractometer.get_current_diffractometer_status()
+        return self.wm()
 
     def _get_detector_image(self, exposure_time: float=1.0):
         q_vectors_sample = self.diffractometer.cur_q_vectors_sample
@@ -435,7 +431,7 @@ class XrayExperimentSPEC:
             beam_stop=self.diffractometer.beam_stop_mask.detach().cpu().numpy(),
             exposure_time=exposure_time,
             effects='all'
-        )
+        ).apply_effects()
         return image.get_image()
     
     def _get_hkl(self,):
@@ -451,7 +447,7 @@ class XrayExperimentSPEC:
     def _get_virtual_angles(self,):
         return self.hklcalc.get_virtual_angles(self.motor_pos)
     
-    def dscan(self, motor, start, finish, intervals=20, time=1.0, fit=None, roi_name=None):
+    def dscan(self, motor, start, finish, intervals, time, roi_name, fit=None):
         """
         Perform a scan on the specified parameter.
         
@@ -461,6 +457,8 @@ class XrayExperimentSPEC:
             finish (float): the maximum value of the parameter
             intervals (int): the number of points to scan
             time (float): exposure time for each point
+            roi_name (str): the name of the ROI to use for the scan
+            fit (str, optional): type of fit to apply to the scan results, e.g., 'gaussian', 'lorentzian', 'tophat'
             
         Returns:
             dict: A dictionary containing self, success status, message, and optional plot image
@@ -468,18 +466,21 @@ class XrayExperimentSPEC:
         output = {}    
         last_scan = None    # Also initialize last_scan to be safe
         try:
-            scan_params = np.linspace(float(start), float(finish), int(intervals)).astype('float').tolist()
             
             if roi_name is None:
                 roi_name = list(self.rois.keys())[0]
             _roi = self.rois[roi_name]
             scan_results = {roi_name: []}
             original_param_value = getattr(self.diffractometer.diff_status, motor)
+            scan_params = np.linspace(float(start) + original_param_value, 
+                                      float(finish) + original_param_value, 
+                                      int(intervals)).astype('float').tolist()
             for param_value in scan_params:
                 self._mv(**{motor: param_value})
-                image = self._get_detector_image(exposure_time=time).get_image()
-                scan_results[roi_name].append(float(image[_roi.roi_x_min:_roi.roi_x_max, 
-                                                          _roi.roi_z_min:_roi.roi_z_max].sum()))
+                image = self._meas(exposure_time=time)
+                value = image.T[_roi.roi_x_min:_roi.roi_x_max,
+                                _roi.roi_z_min:_roi.roi_z_max].sum()
+                scan_results[roi_name].append(float(value))
             self._mv(**{motor: original_param_value})  # Reset the motor to its original position
             # Store scan results
             last_scan = {
@@ -490,15 +491,19 @@ class XrayExperimentSPEC:
             message = f"Scan completed successfully. {len(scan_params)} points scanned."
 
             if fit is not None:
-                last_scan['fit_params'] = {}
-                last_scan['fit_type'] = fit
-                curve_fitter = FitUtils(min_snr=2.0)
-                for roi_name, intensity_value in scan_results.items():
-                    _fit_params = curve_fitter.fit_curve(x=scan_params, 
-                                                         y=intensity_value, 
-                                                         curve_type=fit)
-                    last_scan['fit_params'][roi_name] = _fit_params
-                    message += f"\nFit parameters for {roi_name}: {_fit_params}"
+                try:
+                    last_scan['fit_params'] = {}
+                    last_scan['fit_type'] = fit
+                    curve_fitter = FitUtils(min_snr=2.0)
+                    for roi_name, intensity_value in scan_results.items():
+                        _fit_params = curve_fitter.fit_curve(x=scan_params, 
+                                                             y=intensity_value, 
+                                                             curve_type=fit)
+                        last_scan['fit_params'][roi_name] = _fit_params
+                        message += f"\nFit parameters for {roi_name}: {_fit_params}"
+                except Exception as e:
+                    message += f"\nError fitting curve: {str(e)}"
+                    last_scan['fit_params'] = None
                     
             # Store the scan results in the object for later use
             self.last_scan = last_scan
@@ -538,6 +543,8 @@ class XrayExperimentSPEC:
         # Combine them with proper section headers
         combined_info = "# XRD Analysis Results\n\n"
         
+        combined_info += f"Incident X-ray wavelength: {self.beam.wavelength:.4f} Angstrom\n"
+        
         # Add sample structure section
         combined_info += "## Sample Structure Information\n"
         combined_info += "```\n" + sample_info + "\n```\n\n"
@@ -557,7 +564,7 @@ class XrayExperimentSPEC:
         
         return combined_info
     
-    def list_peaks(self, sort_by='intensity', ascending=False, max_rows=100, precision=4, include_rel_angle=True):
+    def list_peaks_deprecated(self, sort_by='intensity', ascending=False, max_rows=100, precision=4, include_rel_angle=True):
         """
         Convert a pandas DataFrame of available peaks to a markdown table string, with sorting options.
         
@@ -583,6 +590,9 @@ class XrayExperimentSPEC:
         else:
             def calculate_theta_rel_angle(row):
                 hkl = row.hkl[0]
+                # loop over all hkl indices in the row
+                # reject anything that gives negative theta-rel_angle
+                # reject anything that violates the limit of eta
                 rel_angle = self.calculate_relative_angle(hkl, self.diffractometer_params['n_phi'])
                 theta = row.tth/2
                 return theta - rel_angle
@@ -599,6 +609,68 @@ class XrayExperimentSPEC:
 
         return peak_info
 
+
+    def list_peaks(self, sort_by='intensity', ascending=False, max_rows=100, precision=4):
+        """
+        Convert a pandas DataFrame of available peaks to a markdown table string, with sorting options.
+        
+        Parameters:
+        -----------
+        sort_by : str, default='none'
+            Column to sort by. Common options are 'intensity' or 'tth'.
+        ascending : bool, default=False
+            Sort in ascending order if True, descending if False.
+        max_rows : int, optional
+            Maximum number of rows to include in the markdown table.
+        precision : int, optional
+            Maximum precision for float values.
+            
+        Returns:
+        --------
+        str
+            Markdown formatted table string with available structural peak information.
+        """
+        df = self.xrd_calc.xrd_peaks.copy()
+        
+        extended_rows = []
+        idx_name = 0
+        group_id = 0  # This will be our "equivalence group" identifier
+
+        for idx, row_df in self.xrd_calc.xrd_peaks.iterrows():
+            group_members_added = False  # Flag to track if any group members were added
+            
+            for _hkl in row_df.hkl:
+                rel_angle = self.calculate_relative_angle(_hkl, self.diffractometer_params['n_phi'])
+                theta_minus_rel_angle = row_df.tth/2 - rel_angle
+                if theta_minus_rel_angle < 0:
+                    continue
+                    
+                # If we get here, we're adding a peak
+                extended_row = row_df.copy().drop('hkl')
+                extended_row['hkl'] = _hkl
+                extended_row['equivalent_group'] = group_id  # Add the group identifier
+                extended_row['theta_minus_rel_angle'] = theta_minus_rel_angle
+                extended_row.name = idx_name
+                extended_rows.append(extended_row)
+                idx_name += 1
+                group_members_added = True  # Set flag that we added at least one member
+            
+            # Only increment group_id if at least one member was added
+            if group_members_added:
+                group_id += 1
+
+        # Create DataFrame
+        df_extended = pd.DataFrame(extended_rows)
+
+        peak_info = df_to_llm_friendly_format(
+            df_extended,
+            sort_by=sort_by,
+            ascending=ascending,
+            max_rows=max_rows,
+            precision=precision,
+        )
+
+        return peak_info
     
     def calculate_relative_angle(self, hkl, surface_normal=(0,0,1)):
         """
@@ -640,7 +712,7 @@ class XrayExperimentSPEC:
         
         return angle_deg
 
-    def evaluate_alignment(self,):
+    def evaluate_alignment_error(self,):
         """
         Evaluate the alignment of the sample by calculating the minimum relative angle
         """
@@ -651,6 +723,39 @@ class XrayExperimentSPEC:
             R_pred, R_target, symm_ops
         )
         return f"Relative angle from the truth is {ang} degrees."
+    
+    def evaluate_lattice_error(self,):
+        """
+        Evaluate the error in the lattice parameters by comparing the current sample structure
+        with the true structure.
+        
+        Returns:
+            str: A message indicating the error in lattice parameters.
+        """
+        if self.sample.true_structure is None:
+            return "True structure is not defined. Cannot evaluate lattice error."
+        
+        current_lattice = self.sample.structure.lattice
+        true_lattice = self.sample.true_structure.lattice
+        
+        # Calculate relative errors in lattice parameters
+        a_error = current_lattice.a - true_lattice.a
+        b_error = current_lattice.b - true_lattice.b
+        c_error = current_lattice.c - true_lattice.c
+
+        return f"Lattice parameter errors: a: {a_error:f} Å, b: {b_error:f} Å, c: {c_error:f} Å"
+    
+    def reveal_true_offsets(self,):
+        message = (
+            f"True offsets for the sample structure are:\n"
+            f"  chi: {self.diffractometer.diff_status.chi_diff:f} degrees\n"
+            f"  phi: {self.diffractometer.diff_status.phi_diff:f} degrees\n"
+            f"  del: {self.diffractometer.diff_status.delta_diff:f} degrees\n"
+            f"  eta: {self.diffractometer.diff_status.eta_diff:f} degrees\n"
+            f"  nu : {self.diffractometer.diff_status.nu_diff:f} degrees\n"
+            f"  mu : {self.diffractometer.diff_status.mu_diff:f} degrees\n"
+        )
+        return message
 
     def setlat(self, a, b, c, alpha, beta, gamma):
         """
@@ -889,7 +994,7 @@ class XrayExperimentSPEC:
         }
         return output
     
-    def pstart(self, time=1.0, save_path=None, colormap='viridis'):
+    def pd_exposure(self, time, colormap='viridis'):
         """
         Collect detector image for an exposure time of [time] seconds and return
         an object that can be visualized by LLM.
@@ -1051,7 +1156,7 @@ class XrayExperimentSPEC:
                         if isinstance(value, (int, float)) and not isinstance(value, bool):
                             result["details"]["motor_positions"][motor] = value
                             # Use existing umv method to actually move the motor
-                            self.umv(motor, value)
+                            self._mv({motor: value})
                     
                     # Include pseudo angles in the result
                     if pseudo_angles:
@@ -1077,38 +1182,61 @@ class XrayExperimentSPEC:
             result["details"]["error"] = str(e)
             return result
         
-    # def uplat(self,):
-    #     """
-    #     Update the lattice estimations based on the current UB matrix.
-
-    #     Returns:
-    #         dict: A dictionary containing self, success status, and message
-    #     """
-
-    #     if self.ubcalc.UB is None or self.ubcalc.U is None:
-    #         message = "UB or U matrix is not calculated yet. Please calculate it using the calc_ub method first."
-    #         success = False
-    #     else:
-    #         try:
-    #             # Get the UB matrix
-    #             ub_matrix = self.ubcalc.UB
-    #             # Get the U matrix
-    #             u_matrix = self.ubcalc.U
-
-    #             b_matrix = u_matrix.T @ ub_matrix
+        
+    def wm(self):
+        """
+        Return a string displaying the current motor positions and ranges.
+        Shows the current motor positions along with their high and low limits.
+        
+        Returns:
+            str: Formatted string showing motor positions and ranges
+        """
+        # Define the motors to display
+        motors = ['del', 'eta', 'chi', 'phi', 'nu', 'mu']
+        
+        # Initialize the result string
+        result = []
+        
+        # First row - motor names
+        header = "                 "
+        for motor in motors:
+            header += f"{motor:>12}"
+        result.append(header)
+        
+        # Current positions and ranges
+        rows = ["User", " High", " Current", " Low"]
+        values = [
+            [
+            self.diffractometer.diff_status.delta_range[1], self.diffractometer.diff_status.eta_range[1], self.diffractometer.diff_status.chi_range[1], 
+            self.diffractometer.diff_status.phi_range[1], self.diffractometer.diff_status.nu_range[1], self.diffractometer.diff_status.mu_range[1]],
+            [
+            self.diffractometer.diff_status.delta, self.diffractometer.diff_status.eta, self.diffractometer.diff_status.chi, 
+            self.diffractometer.diff_status.phi, self.diffractometer.diff_status.nu, self.diffractometer.diff_status.mu],
+            [
+            self.diffractometer.diff_status.delta_range[0], self.diffractometer.diff_status.eta_range[0], self.diffractometer.diff_status.chi_range[0], 
+            self.diffractometer.diff_status.phi_range[0], self.diffractometer.diff_status.nu_range[0], self.diffractometer.diff_status.mu_range[0]]
+        ]
+        
+        # Build each row as a string
+        for i, row_name in enumerate(rows):
+            # For the "User" row, just add the label
+            if row_name == "User":
+                result.append(f"{row_name}")
+                continue
                 
-    #             # Update the sample structure with the new lattice parameters
-    #             self.sample.structure.lattice = Lattice.from_matrix(b_matrix).reciprocal_lattice.copy()
-                
-    #             message = "Lattice parameters updated based on UB matrix."
-    #             success = True
-    #         except Exception as e:
-    #             message = f"Error updating lattice parameters: {str(e)}"
-    #             success = False
-
-    #     output = {
-    #         # "object": self,            # The updated experiment object
-    #         "success": success,     # Whether the operation was successful 
-    #         "message": message,
-    #     }
-    #     return output
+            # For other rows, build the values string
+            row_str = f"{row_name:<18}"
+            for j, motor in enumerate(motors):
+                value = values[i-1][j]  # Adjust index since we skipped User row in values
+                # Format floating point numbers with appropriate precision
+                if isinstance(value, float):
+                    row_str += f"{float(value):>11.5f} "
+                else:
+                    row_str += f"{value:^10}"
+            result.append(row_str)
+        
+        # Add empty line at the end for better readability
+        result.append("")
+        
+        # Join all lines into a single string and return
+        return "\n".join(result)

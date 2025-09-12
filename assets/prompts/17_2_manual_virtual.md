@@ -166,7 +166,7 @@ You may use the MCP tool `call_method` to make use of the `expt.get_sample_infor
 1. Load the `.env` file which contains `PROJECT_ROOT`, where basic information is included, e.g., the structural file.
 2. Create an session using `create_session`.
 3. Create an experiment so you can obtain basic informaiton and perform necessary calculations; for example, getting the knowledge of the crystal lattice and a list of accessible peaks.
-4. Perform experiments using the `Execute Command: [command]`. Human operator will help you type the `[command]` into the terminal, and you can wait for command's output message.
+4. Perform experiments using the `Execute Command: [command]`. Human operator will help you type the `[command]` into the terminal, and you will wait for command's output message.
     - **⚠️ IMPORTANT: Request command execution one at a time. You should wait for the previous command's output message before requesting the next command. ⚠️**
 
 ## Available actions in experiments
@@ -211,41 +211,6 @@ Available options are listed below:
         """
     ```
 
-- Use the `call_method` MCP tool to set the crystal lattice parameters for `expt` with the following syntax:
-    - `expt.setlat([a], [b], [c], [alpha], [beta], [gamma])`, where:
-        - `[a]`, `[b]`, `[c]` are the lattice constants in Ångströms (float numbers)
-        - `[alpha]`, `[beta]`, `[gamma]` are the lattice angles in degrees (float numbers)
-    - Examples:
-        - Set parameters for a cubic silicon crystal:
-          `expt.setlat(5.431 5.431 5.431 90 90 90)`
-        - Set parameters for a hexagonal crystal:
-          `expt.setlat(3.25 3.25 5.21 90 90 120)`
-    - Note:
-        - Use this command if you want to refine the orientation matrix estimation, this can be useful when the provided lattice parameters are not accurate enough such as due to thermal expansion or other effects. 
-        - This command will only affect the information provided through the `expt.get_sample_information()` method, and will not affect the actual diffractometer status.
-        - This command will directly affect the UB matrix calculation, so it can be used to refine the orientation matrix estimation.
-        - **⚠️ IMPORTANT: As mentioned above, the provided lattice parameters might be inaccurate. You should expect to fine tune the peaks you find and adjust estimated lattice parameters accordingly. ⚠️**
-        - **⚠️ IMPORTANT: One common scenario to adjust lattice parameters is after optimizing a peak's two-theta. ⚠️** Specifically:
-            - You can use the provided sample information (e.g., a calculated two theta) to locate around a peak, say (0, 0, L)
-            - Then you perform optimization to maximize the peak's intensity and locate the peak at the detector center
-            - You can read the optimized two theta (either `nu` or `delta` depending on which geometry you use), and then use the MCP tool `optimize_lattice_parameter` to optimize as you wish. 
-
-- To optimize a lattice parameter based on measured peak position, use the MCP tool `optimize_lattice_parameter` with following entries:
-    - a: lattice parameter a in float
-    - b: lattice parameter b in float
-    - c: lattice parameter c in float
-    - alpha: lattice angle alpha in float
-    - beta: lattice angle beta in float
-    - gamma: lattice angle gamma in float
-    - H: Miller indice H in float
-    - K: Miller indice K in float
-    - L: Miller indice L in float
-    - two_theta_measured: the optimized 2θ value from peak fitting (in degrees)
-    - wavelength: X-ray wavelength in Angstroms (obtain it via `expt.beam.wavelength`)
-    - target_param: which parameter to optimize, e.g., "c" to refine the c lattice parameter
-    - session_id: use the existing session id (typically create one and use it consistently)
-    - store_as: `optimized_lattice`, i.e., save as `optimized_lattice` so you can access the refined parameters later
-
 - Use the `Execute Command: [command]` to indicate that you want to input `[command]` into the experimental control terminal. Available options are listed below:
 
     - To move a motor or multiple motors (`mu`, `phi`, `chi`, `eta`, `delta`, `nu`) to (a) specific position(s) with the following syntax: 
@@ -257,6 +222,20 @@ Available options are listed below:
             - Move `eta` to 10.5 degrees: `umv eta 10.5`
             - Move `phi` to -45 degrees: `umv phi -45.0`
             - Move `eta` and `phi` simultaneously: either `umv phi -45.0 eta 10.5` or `umv eta 10.5 phi -45.0` does the same
+
+    - To display motor limits as well as current motor positions, use the following command:
+        - `wm`
+        - This command takes no additional parameters
+        - It shows the current motor angles (e.g., `mu`, `phi`, `chi`, `eta`, `delta`, `nu`) as well as their limits
+        - Example information:
+            ```
+                                del         eta         chi         phi          nu          mu
+            User
+            High                55.00000    32.95000   185.00000    46.00000    29.00000     0.50000 
+            Current             40.90038     4.66642    90.00000  -111.00000     0.00000     0.00000 
+            Low                 -1.00000    -4.00000    85.00000  -190.00000   -13.00000    -0.50000 
+            ```
+
 
     - To display current motor positions and reciprocal space coordinates with the following syntax:
         - `wh`
@@ -375,7 +354,42 @@ Available options are listed below:
             - Calculate motor positions for a fractional index (0.5,0.5,0.5): `ca 0.5 0.5 0.5`
             - Calculate motor positions for a negative index (-1,0,2): `ca -1 0 2`
 
-- You can use the method `expt.calculate_relative_angle(hkl, surface_normal)` to calculate the relative angle between the given peak (H, K, L) and the surface normal. The function description is attached for your reference:
+    - To set the crystal lattice parameters for `expt` with the following syntax:
+        - `setlat [a] [b] [c] [alpha] [beta] [gamma])`, where:
+            - `[a]`, `[b]`, `[c]` are the lattice constants in Ångströms (float numbers)
+            - `[alpha]`, `[beta]`, `[gamma]` are the lattice angles in degrees (float numbers)
+        - Examples:
+            - Set parameters for a cubic silicon crystal:
+            `setlat 5.431 5.431 5.431 90 90 90`
+            - Set parameters for a hexagonal crystal:
+            `setlat 3.25 3.25 5.21 90 90 120`
+        - Note:
+            - Use this command if you want to refine the orientation matrix estimation, this can be useful when the provided lattice parameters are not accurate enough such as due to thermal expansion or other effects. 
+            - This command will only affect the information provided through the `ca`, and will not affect the actual diffractometer status.
+            - This can be used to refine the orientation matrix estimation.
+            - **⚠️ IMPORTANT: As mentioned above, the provided lattice parameters might be inaccurate. You should expect to fine tune the peaks you find and adjust estimated lattice parameters accordingly. ⚠️**
+            - **⚠️ IMPORTANT: One common scenario to adjust lattice parameters is after optimizing a peak's two-theta. ⚠️** Specifically:
+                - You can use the provided sample information (e.g., a calculated two theta) to locate around a peak, say (0, 0, L)
+                - Then you perform optimization to maximize the peak's intensity and locate the peak at the detector center
+                - You can read the optimized two theta (either `nu` or `delta` depending on which geometry you use), and then use the MCP tool `optimize_lattice_parameter` to optimize as you wish. 
+
+    - To optimize a lattice parameter based on measured peak position, use the MCP tool `optimize_lattice_parameter` with following entries:
+        - a: lattice parameter a in float
+        - b: lattice parameter b in float
+        - c: lattice parameter c in float
+        - alpha: lattice angle alpha in float
+        - beta: lattice angle beta in float
+        - gamma: lattice angle gamma in float
+        - H: Miller indice H in float
+        - K: Miller indice K in float
+        - L: Miller indice L in float
+        - two_theta_measured: the optimized 2θ value from peak fitting (in degrees)
+        - wavelength: X-ray wavelength in Angstroms (obtain it via `expt.beam.wavelength`)
+        - target_param: which parameter to optimize, e.g., "c" to refine the c lattice parameter
+        - session_id: use the existing session id (typically create one and use it consistently)
+        - store_as: `optimized_lattice`, i.e., save as `optimized_lattice` so you can access the refined parameters later
+
+- You can use the MCP tool `call_method` to access the method `expt.calculate_relative_angle(hkl, surface_normal)` to calculate the relative angle between the given peak (H, K, L) and the surface normal. The function description is attached for your reference:
     ```python
     def calculate_chi_angle(recip_lattice, hkl, surface_normal=(0,0,1)):
         """
@@ -435,8 +449,14 @@ Available options are listed below:
             - `theta_minus_rel_angle=-1.8`: since `theta_minus_rel_angle=-1.8 < 2.0`, do NOT pick this option.
             - `theta_minus_rel_angle=-18`: since `theta_minus_rel_angle=-18 < 2.0`, do NOT pick this option.
 
-        - If you need a peak not listed in the table, use the `calculate_relative_angle` method to compute θ - `rel_angle` (a.k.a. `theta_minus_rel_angle`).
+        - **⚠️ IMPORTANT: Different from the specular peak, you might need to scan over `phi` to locate the peak, in addition to `delta`/`nu` and `eta`/`mu` ⚠️**
+            - If you scan over a wide range of `phi`, you might be able to find multiple peaks due to the crystal symmetry.
+            - For example, if you are using a hexagonal crystal, you might find peaks at 0°, 60°, 120°, 180°, 240°, and 300°.
+            - In this case, you can choose any of these peaks as your second reference reflection, as long as it satisfies motor constraints.
+        - **⚠️ SUMMARIZED STEPS: (1) Pick a valide peak, (2) set `delta`/`nu` and `eta`/`mu` based on the scattering geometry, (3) then search over `phi` (e.g., at least 60 degrees for 6-fold in-plane symmetry). ⚠️**
 
+
+        - If you need a peak not listed in the table, use the `calculate_relative_angle` method to compute θ - `rel_angle` (a.k.a. `theta_minus_rel_angle`).
         - When keeping all above constraints satisfied, try to prioritize a peak that maximizes the ratio of `H` (or `K`) to `L`.
 
         - Within allowable options, you also want to find a peak with a good intensity.
@@ -445,6 +465,20 @@ Available options are listed below:
             - You can also choose a larger exposure time if you are concerned with the peak intensity.
 
         - **⚠️ IMPORTANT: Only add this as a reference reflection when you can clearly see a peak in the detector center. ⚠️**
+        
+        - **⚠️ IMPORTANT: Be mindful of crystal orientation and consistent Miller index assignment ⚠️**
+            - When assigning indices to your second reference reflection, consider your sample's physical orientation and the relationship to your first reflection:
+            - If your primary reflection is along or near the surface normal (e.g., (0,0,L) for a c-axis oriented sample):
+            1. Your second reflection should maintain consistency with this physical orientation
+            2. For minimal sample reorientation (chi near 0° or 90°), the second peak should typically have indices that preserve the predominant direction
+                - Example: If first peak is (0,0,6), second peak might more likely be (3,3,7) rather than (7,3,3), even though they are equivalent within crystallographic symmetry
+            3. While symmetrically equivalent in some crystals, different index assignments (like (1,1,5) vs. (5,1,1)) represent physically different directions relative to your sample mounting
+
+            - After setting both reflections, verify consistency by checking:
+            1. The calculated HKL values at your current position (using `wh`)
+            2. That other predicted peaks appear where expected
+            3. That the crystal axes align logically with the physical sample orientation
+
         - Lattice constant optimization: Remember to optimize corresponding lattice constant after optimizing for peak intensity and position. For example, you can optimize $a$ fixed if a (H,0,L) peak was used; similarly, optimize $b$ if a (0,K,L) peak was used.
             - Use your judgement, for example, if $a$ and $b$ are equivalent, you may also change one based on the optimized value of the other one.
 
@@ -453,7 +487,8 @@ Available options are listed below:
             - **⚠️ IMPORTANT: Do not use peaks that are parallel to the reference reflections as your verification peaks.⚠️**
             - **⚠️ IMPORTANT: Find at least another 2 peaks for verification.⚠️**
         - Use the `ca` method to calculate angles for peaks not parallel to either reference:
-            - Typically you want to set `chi` at where you optimized for the non-specular peak, i.e., the (H,0,L) or the (0,K,L) you found in step 2.
+            - Typically you want to freeze `chi` at where you optimized for the non-specular peak, i.e., the (H,0,L) or the (0,K,L) you found in step 2.
+            - You can also freeze `mu` and `nu` to zeros.
             - Do not pick any solutions with `eta`<0 or `mu`<0, as the beam is scattered into the sample and you will not see anything
             - **⚠️ IMPORTANT: If the calculated positions for a peak do not satisfy the `eta`/`mu` constraint or violate motor limitation, systematically try ALL its equivalent peaks before moving to a different reflection family. You can find the equivalent peak information in the table you obtained from `expt.get_sample_information()`⚠️**
                 - **Systematic approach**: For example, if (1, 0, 2) of a hexagonal lattice shows negative `eta`, try each equivalent peaks: (0, 1, 2), (0, -1, 2), (-1, 1, 2), (-1, 0, 2), (1, -1, 2), etc. (assuming these are equivalent; again, refer to the sample information you obtained)

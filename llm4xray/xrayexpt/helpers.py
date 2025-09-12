@@ -31,13 +31,15 @@ def df_to_llm_friendly_format(df, sort_by='intensity', ascending=False, max_rows
     if sort_by in df_sorted.columns:
         df_sorted = df_sorted.sort_values(by=sort_by, ascending=ascending)
     
-    # Limit rows
-    if max_rows and len(df_sorted) > max_rows:
-        df_display = df_sorted.head(max_rows)
-        rows_omitted = len(df_sorted) - max_rows
-    else:
-        df_display = df_sorted
-        rows_omitted = 0
+    # # Limit rows
+    # if max_rows and len(df_sorted) > max_rows:
+    #     df_display = df_sorted.head(max_rows)
+    #     rows_omitted = len(df_sorted) - max_rows
+    # else:
+    #     df_display = df_sorted
+    #     rows_omitted = 0
+
+    df_display = df_sorted
     
     # Start building the output
     output = []
@@ -47,8 +49,8 @@ def df_to_llm_friendly_format(df, sort_by='intensity', ascending=False, max_rows
     output.append(f"Table contains {len(df_sorted)} total rows, sorted by `{sort_by}` " +
                  f"in {'ascending' if ascending else 'descending'} order.")
     
-    if rows_omitted > 0:
-        output.append(f"Note: Showing top {max_rows} rows, {rows_omitted} rows omitted.")
+    # if rows_omitted > 0:
+    #     output.append(f"Note: Showing top {max_rows} rows, {rows_omitted} rows omitted.")
     
     output.append("")  # Empty line
     

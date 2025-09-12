@@ -17,6 +17,8 @@ from pymatgen.analysis.diffraction.core import (
 )
 from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
 
+from llm4xray.metric.symmetry import get_equivalent_hkls_spglib
+
 if TYPE_CHECKING:
     from pymatgen.core import Structure
 
@@ -204,6 +206,14 @@ class XRDCalculator(AbstractDiffractionPatternCalculator):
             # Force miller indices to be integers
             hkl = [round(i) for i in hkl]
             if g_hkl != 0:
+
+                # if np.allclose(hkl, [1, 0, 11]):
+                #     debugging_var = 1  # Debugging line to check if this hkl is being processed
+                #     print(f"Found hkl: {hkl} with g_hkl: {g_hkl} and ind: {ind}")
+                # elif np.allclose(hkl, [-1, 0, 11]):
+                #     debugging_var = 2
+                #     print(f"Found hkl: {hkl} with g_hkl: {g_hkl} and ind: {ind}")
+
                 # Bragg condition
                 theta = math.asin(wavelength * g_hkl / 2)
 
@@ -237,12 +247,20 @@ class XRDCalculator(AbstractDiffractionPatternCalculator):
                 # position factor exp(2j * pi * g.r and occupancies).
                 # Vectorized computation.
                 f_hkl = np.sum(fs * occus * np.exp(2j * np.pi * g_dot_r) * dw_correction)
-
+                
                 # Lorentz polarization correction for hkl
-                lorentz_factor = (1 + math.cos(2 * theta) ** 2) / (math.sin(theta) ** 2 * math.cos(theta))
+                #polarization_factor = (1 + np.cos(2 * theta) ** 2)/2 #Lab source
+                #polarization_factor = np.cos(2 * theta) ** 2 #Synchrotron source - polarization parallel to scattering plane
+                polarization_factor = 1 #Synchrotron source - polarization perpendicular to scattering plane
+                #lorentz_factor = 1 / (np.sin(theta) ** 2 * np.cos(theta)) #Powder sample
+                lorentz_factor = 1 / np.sin(theta) ** 2 #Single-crystalline sample
+                lorentz_factor = lorentz_factor * polarization_factor
 
                 # Intensity for hkl is modulus square of structure factor
                 i_hkl = (f_hkl * f_hkl.conjugate()).real
+
+                if i_hkl < 1e-6:
+                    continue
 
                 two_theta = math.degrees(2 * theta)
 
@@ -269,6 +287,12 @@ class XRDCalculator(AbstractDiffractionPatternCalculator):
         d_hkls = []
         peaks_filtered = []
         for k in sorted(peaks):
+            
+            # if (1, 0, -1, 11) in peaks[k][1]:
+            #     debugging_var = 3  # Debugging line to check if this hkl is being processed
+            # elif (-1, 0, 1, 11) in peaks[k][1]:
+            #     debugging_var = 4 # Debugging line to check if this hkl is being processed
+
             v = peaks[k]
             fam = get_unique_families(v[1])
             if v[0] / max_intensity * 100 > AbstractDiffractionPatternCalculator.SCALED_INTENSITY_TOL:  # type: ignore[operator]
@@ -305,7 +329,7 @@ class XRDCalculator(AbstractDiffractionPatternCalculator):
 import torch
 
 class TorchXRDCalculator(torch.nn.Module):
-    def __init__(self, structure, wavelength="CuKa", symprec: float = 0, debye_waller_factors=None, weight=1.0, q_sigma=0.2, anisotropy_factors=None):
+    def __init__(self, structure, wavelength="CuKa", symprec: float = 0, debye_waller_factors=None, weight=1.0, q_sigma=0.05, anisotropy_factors=None):
         super().__init__()
         self.xrd_calculator = XRDCalculator(wavelength, symprec, debye_waller_factors)
         self.structure = structure
@@ -326,11 +350,27 @@ class TorchXRDCalculator(torch.nn.Module):
     def forward(self, q_points, q_sigma=None, anisotropy_factors=None):
         shape = q_points.shape[:-1]
         q_points = q_points.view(-1, 3)
-        
-        diff_vectors = q_points.unsqueeze(1) - self.q_hkl_flat.unsqueeze(0)
-        
         if q_sigma is None:
             q_sigma = self.q_sigma
+        
+        mean_q_points = q_points.mean(dim=0, keepdim=True)
+
+        # Calculate distances from mean to all q_hkl_flat points
+        distances = torch.norm(self.q_hkl_flat - mean_q_points, dim=1)
+
+        q_hkl_filter_indices = torch.topk(distances, k=max(100, distances.shape[0] // 10), largest=False).indices
+
+        # Filter q_hkl_flat to only include relevant points
+        q_hkl_filtered = self.q_hkl_flat[q_hkl_filter_indices]
+        intensities_filtered = self.q_intensities_flat[q_hkl_filter_indices]
+
+        # Now compute diff_vectors with the filtered set
+        diff_vectors = q_points.unsqueeze(1) - q_hkl_filtered.unsqueeze(0)
+        
+
+        # diff_vectors = q_points.unsqueeze(1) - self.q_hkl_flat.unsqueeze(0)
+
+        
         if anisotropy_factors is None:
             anisotropy_factors = self.anisotropy_factors
         # print(self.weight, q_sigma, anisotropy_factors)
@@ -341,14 +381,15 @@ class TorchXRDCalculator(torch.nn.Module):
                 anisotropy_factors = torch.tensor(anisotropy_factors, dtype=torch.float32).to(diff_vectors)
             
             scaled_diff = diff_vectors / anisotropy_factors.unsqueeze(0).unsqueeze(0)
-            pdist_sq = (scaled_diff**2).sum(dim=-1)
-            output_intensity = (torch.exp(-pdist_sq / (2 * q_sigma**2)) * self.q_intensities_flat.unsqueeze(0)).sum(dim=-1)
+            # pdist_sq = (scaled_diff**2).sum(dim=-1)
+            pdist_sq = scaled_diff.pow(2).sum(dim=-1)
+            output_intensity = (torch.exp(-pdist_sq / (2 * q_sigma**2)) * intensities_filtered.unsqueeze(0)).sum(dim=-1)
         else:
             # Isotropic case
             pdist = diff_vectors.norm(dim=-1)
-            output_intensity = (torch.exp(-pdist**2 / (2 * q_sigma**2)) * self.q_intensities_flat.unsqueeze(0)).sum(dim=-1)
+            output_intensity = (torch.exp(-pdist**2 / (2 * q_sigma**2)) * intensities_filtered.unsqueeze(0)).sum(dim=-1)
         
-        output_intensity = output_intensity.reshape(shape) * self.weight
+        output_intensity = output_intensity.reshape(shape) * self.weight * 1e2 # Scale factor for realistic intensity
         return output_intensity
     
     def __add__(self, other):
@@ -368,9 +409,10 @@ class CompositeXRDCalculator(torch.nn.Module):
         self.ewald_sphere_radius = 1 / self.wavelength
         
         self.xrd_peaks = calculators[0].xrd_peaks
+        self.structure = calculators[0].structure
     
     def forward(self, q_points):
-        total_intensity = 0
+        total_intensity = torch.zeros_like(q_points[..., 0])  # Initialize with zeros
         for calc in self.calculators:
             total_intensity = total_intensity + calc(q_points)
         return total_intensity
