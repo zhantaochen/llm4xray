@@ -11,6 +11,7 @@ import ast
 import argparse
 import uuid
 from datetime import datetime
+import time
 
 import io
 import matplotlib.pyplot as plt
@@ -504,6 +505,7 @@ result = execute_with_args({arguments})
 # Tool to execute terminal-like commands on experiment objects
 @mcp.tool()
 def execute_command(command: str, object_name: str, session_id: str = None, ctx: Context = None):
+    # time.sleep(15.0)  # Small delay to avoid Claude desktop crashing
     """
     Execute a terminal-like command on an experiment object.
     
@@ -615,6 +617,7 @@ Example usage:
             method_kwargs = motor_positions
             
         elif cmd == "pd_exposure":
+            # time.sleep(5.0)  # Small delay to avoid Claude desktop crashing
             # New syntax: pd_exposure [filename] [time]
             if len(args) < 1:
                 return f"Usage: pd_exposure [filename] [time=1.0]"
@@ -624,16 +627,17 @@ Example usage:
             output_filename = os.path.join(PROJECT_ROOT, 'figures', filename)
             
             # Default time to 1.0 if not provided
-            time = 1.0
+            exposure_time = 1.0
             if len(args) >= 2:
                 try:
-                    time = float(args[1])
+                    exposure_time = float(args[1])
                 except ValueError:
                     return f"Error: Exposure time must be a number, got '{args[1]}'"
             
-            method_kwargs = {"time": time}
+            method_kwargs = {"time": exposure_time}
             
         elif cmd == "dscan":
+            # time.sleep(5.0)  # Small delay to avoid Claude desktop crashing
             if len(args) < 6:
                 return f"Usage: dscan [motor] [start] [finish] [intervals] [time] [output_filename] [roi=pd5|pd6|pd7] [fit=gaussian|lorentzian|tophat;optional]"
             
@@ -646,7 +650,7 @@ Example usage:
                 start = float(args[1])
                 finish = float(args[2])
                 intervals = int(args[3])
-                time = float(args[4])
+                exposure_time = float(args[4])
                 output_filename = os.path.join(PROJECT_ROOT, 'figures', args[5])
             except ValueError:
                 return f"Error: Invalid parameters. Start and finish must be numbers, intervals must be an integer."
@@ -672,7 +676,7 @@ Example usage:
                 method_kwargs["fit"] = fit_match.group(1)
             
             # Set positional arguments
-            method_args = [motor, start, finish, intervals, time]
+            method_args = [motor, start, finish, intervals, exposure_time]
             
         elif cmd == "ca" or cmd == "or0" or cmd == "or1" or cmd == "ubr":
             if len(args) != 3:
@@ -759,7 +763,8 @@ Example usage:
             if "image" in result:
                 image_data = result["image"]
                 
-                figsize = (8, 8)  # Standard size for better visibility
+                # figsize = (8, 8)  # Standard size for better visibility
+                figsize = (4, 4)  # Standard size for better visibility
                 
                 # Create the plot
                 fig, ax = plt.subplots(figsize=figsize)
@@ -829,7 +834,8 @@ Example usage:
                 
                 num_rows = len(scan_results)
                 # Create figure
-                fig = plt.figure(figsize=(6.4, 4.8 * num_rows))
+                # fig = plt.figure(figsize=(6.4, 4.8 * num_rows))
+                fig = plt.figure(figsize=(4, 3 * num_rows))
                 axes = fig.subplots(num_rows, 1)
                 for i_roi, roi_name in enumerate(scan_results.keys()):
                     ax = axes[i_roi] if num_rows > 1 else axes

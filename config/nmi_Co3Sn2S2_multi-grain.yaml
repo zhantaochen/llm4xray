@@ -1,0 +1,74 @@
+name: ssrl_172_Co3Sn2S2
+
+beam:
+  energy: 16.0 # keV
+  flux: 1e9
+  size: 0.2 # mm of FWHM
+
+sample:
+  structure: ${oc.env:PROJECT_ROOT}/Co3Sn2S2.cif
+  true_structure: ${oc.env:PROJECT_ROOT}/_Co3Sn2S2.cif
+  orientation:
+    angles: [-41., 0., 0.]
+    convention: 'ZYX'
+  size: [1.5, 1.5, 0.05] # mm of FWHM
+  q_sigma: 0.026
+  anisotropy_factors: [1.0, 1.5, 0.75]
+  multi_grain:
+    grain_1:
+      orientation:
+        angles: [3.75, 0., 0.]
+        convention: 'ZYX'
+      weight: 0.35 # relative contribution weight of this grain
+      q_sigma: 0.025
+      anisotropy_factors: [1.7, 0.8, 1.23]
+
+diffractometer:
+  npix_x: 151
+  npix_z: 151
+  size_x: 100
+  size_z: 100
+  distance: 400
+  n_phi: [0, 0, 1]
+  # n_phi: [1, 0, 0]
+
+  # initial orientation of the sample
+  phi: 0.0
+  chi: 90.0
+  eta: 0.0
+  mu: 0.0
+  # initial orientation of the detector
+  delta: 0.0
+  nu: 0.0
+
+  # realistic ranges from SSRL BL 17-2
+  delta_range: [-1.0, 55.0]
+  eta_range: [-4.0, 32.95]
+  chi_range: [85.0, 185.0]
+  phi_range: [-190.0, 46.0]
+  nu_range: [-13.0, 29.0]
+  mu_range: [-0.5, 0.5]
+
+  # beam stop
+  beam_stop_radius: 3.0 # mm
+  beam_stop_distance: 360 # mm
+
+  # misalignment
+  # direct beam nomalization is always the first step
+  delta_sigma: 0.00 # degrees
+  nu_sigma:    0.00 # degrees
+  phi_sigma: 3.00 # degrees
+  eta_sigma: 1.00 # degrees
+  chi_sigma: 0.00 # degrees
+  mu_sigma:  0.00 # degrees
+
+roi:
+  pd5:
+    x_range: [45, 105]
+    z_range: [45, 105]
+  pd6:
+    x_range: [0, 151]
+    z_range: [74, 77]
+  pd7:
+    x_range: [74, 77]
+    z_range: [0, 151]

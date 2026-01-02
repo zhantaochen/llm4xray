@@ -10,3 +10,4 @@ CLAUDE.md
 *.log
 llm4xray/agent/logs/
 llm4xray/agent/conversations/
+local*/

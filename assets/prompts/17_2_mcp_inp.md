@@ -23,3 +23,5 @@ There might be few degrees offsets in motors, please enlarge the initial scan ra
 **Do not close the session unless you are instructed to do so. Make sure that you take detector images, especially at the initial search of reference reflections and before setting them using or0 or or1. Make sure you scan widely enough (plus/minus 3 degrees, especially for chi and delta!!) at the beginning of each optimization process to ensure you capture the entire peak profile, including the tails, especially considering potential motor offsets.**
 
 Could you call `expt.evaluate_lattice_error()`, `expt.evaluate_alignment_error()`, and `expt.reveal_true_offsets()` to assess your alignment quality?
+
+Please take a detector image for each of the two reference peaks you have found to conclude your alignment.
